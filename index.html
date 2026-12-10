@@ -1,0 +1,2283 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Synergy Checker</title>
+<style>
+  :root { --bg:#16181d; --panel:#20232a; --line:#3a3f4b; --text:#e6e6e6; --sub:#a0a6b4; --head:#e8c66a; --accent:#4a90d9; --pick:#3b5f8f; }
+  * { box-sizing: border-box; }
+  html, body { height:100%; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:"Yu Gothic UI","Meiryo",sans-serif; font-size:15px; display:flex; flex-direction:column; }
+  header { padding:10px 16px; background:var(--panel); display:flex; flex-wrap:wrap; gap:10px 18px; align-items:center; }
+  h1 { font-size:18px; margin:0 6px 0 0; }
+  .group { display:flex; gap:4px; }
+  .btn { background:#2b2f38; color:var(--text); border:1px solid var(--line); padding:5px 12px; border-radius:4px; cursor:pointer; font-size:14px; }
+  .btn.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  label { color:var(--sub); font-size:13px; margin-right:4px; }
+  input[type=search] { width:220px; padding:5px 8px; background:#111317; color:var(--text); border:1px solid var(--line); border-radius:4px; font-size:14px; }
+  /* 上の帯の「効果なし」の説明の文(印は、行の「効果なし」と同じ形)。右に入らない時は、帯の下の段に出る */
+  .legend { flex:1 1 300px; min-width:0; color:var(--sub); font-size:12px; line-height:1.45; }
+  .legend .nr { margin-left:0; margin-right:2px; }
+  #filters { padding:8px 16px; background:var(--panel); display:flex; flex-wrap:wrap; gap:8px; align-items:flex-start; border-bottom:2px solid #8b1e2b; position:relative; }
+  .filter { position:relative; }
+  .filter > .btn { text-align:left; white-space:nowrap; }
+  /* 一覧の横のスクロールバーは出さない(Chrome・Edge は、縦のスクロールバーが出ると、中身が横にはみ出していなくても横のスクロールバーを残すため) */
+  .filter .menu { display:none; position:absolute; top:100%; left:0; z-index:10; margin-top:4px; background:#1b1e24; border:1px solid var(--line); border-radius:6px; padding:8px; min-width:200px; max-height:60vh; overflow-x:hidden; overflow-y:auto; box-shadow:0 6px 18px rgba(0,0,0,.5); }
+  .filter.open .menu { display:block; }
+  .menu label { display:flex; align-items:center; gap:6px; color:var(--text); font-size:14px; padding:3px 4px; margin:0; cursor:pointer; white-space:nowrap; }
+  .menu label.sub { padding-left:26px; }
+  .menu label:hover { background:#2a2e37; }
+  .menu .clear { margin-top:6px; width:100%; }
+  #resetFilters { margin-left:auto; }
+  /* メインスキルの数値(フィルターの段の右。サポートを付けた時の変化を「前 → 後」で表示する)。
+     中身が多い時は、枠の中でスクロールする(--num-max: 枠の高さの上限。下の一覧を隠さないため) */
+  #numbers { --num-max:max(150px, 30vh); flex:1 1 250px; min-width:0; max-height:var(--num-max); overflow-x:hidden; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:4px 6px; }
+  #numbers:empty { display:none; }
+  .num { background:#2a2e37; border-radius:4px; padding:2px 7px 3px; font-size:13px; line-height:1.35; overflow-wrap:anywhere; }
+  .num .k { display:block; color:var(--sub); font-size:11px; }
+  .num .chg { color:#8fd0ff; font-weight:bold; }
+  /* 見出し(2つ目以降のスキルの名前・効果のまとまりの名前) */
+  .num .g { display:inline-block; max-width:100%; margin-top:1px; padding:0 5px; border-radius:3px; background:#27405e; color:#b9defa; font-size:11px; line-height:1.45; vertical-align:top; }
+  .num.note { grid-column:1 / -1; background:none; padding:0 2px; color:var(--sub); font-size:12px; }
+  /* 付けたサポートの、数値に入らない効果の文(サポートごと。左にサポートの名前、右に文) */
+  .num.fx { grid-column:1 / -1; background:none; padding:2px 2px 0; }
+  .num.fx .fh { color:#f0b36a; font-size:12px; }
+  .num.fx .fr { display:grid; grid-template-columns:minmax(0, max-content) minmax(0, 1fr); column-gap:10px; margin-top:3px; padding:1px 0 1px 8px; border-left:3px solid var(--accent); line-height:1.45; }
+  .num.fx .fn { font-weight:bold; max-width:16em; }
+  #status { padding:6px 16px; color:var(--sub); font-size:13px; }
+  #status.error { color:#ff8a80; }
+  #status:empty { display:none; }
+  /* 赤い線から下: 左はメインスキルの枠(動かない)、右は列(左右にスクロールする) */
+  #area { flex:1; min-height:0; display:flex; gap:10px; padding:8px 16px; }
+  /* 左の列: 上に「お気に入り読み出し ▼」、その下にメインスキルの枠(幅は 320px) */
+  #leftCol { flex:0 0 320px; min-height:0; display:flex; flex-direction:column; gap:6px; }
+  #mainPanel { flex:1 1 auto; min-height:0; display:flex; flex-direction:column; background:var(--panel); border:2px solid var(--head); border-radius:6px; position:relative; }
+  #mainPanel > h2 { font-size:14px; color:var(--head); margin:0; padding:8px 10px 6px; border-bottom:1px solid var(--line); }
+  #mainBody { flex:1; min-height:0; overflow-y:auto; padding:10px 12px 14px; }
+  #board { flex:1; min-width:0; min-height:0; display:flex; gap:10px; overflow-x:auto; }
+  .col { flex:0 0 240px; display:flex; flex-direction:column; min-height:0; background:var(--panel); border:1px solid var(--line); border-radius:6px; }
+  .col.skills { flex-basis:300px; border-color:#b8a030; }
+  .col h2 { font-size:14px; color:var(--head); margin:0; padding:8px 10px 6px; border-bottom:1px solid var(--line); }
+  .col h2 .count { color:var(--sub); font-weight:normal; font-size:12px; margin-left:6px; }
+  .col .hint { color:var(--sub); font-size:12px; padding:4px 10px; }
+  .col ul { list-style:none; margin:0; padding:6px; overflow-y:auto; flex:1; }
+  .col li { display:flex; align-items:flex-start; gap:6px; padding:4px 8px; margin-bottom:3px; border-radius:4px; background:#2a2e37; cursor:pointer; line-height:1.35; }
+  .col li > .nm { flex:1; min-width:0; }
+  .col li:hover { background:#353a45; }
+  .col li.on { background:var(--pick); outline:1px solid #8fb8ee; }
+  /* 付けられないサポート(同じカテゴリーを付けている時など)。理由は、マウスを乗せた時の表示の一番上に出す */
+  .col li.off { opacity:.45; cursor:default; }
+  .col li.off:hover { background:#2a2e37; }
+  /* サポートの名前の欄の右端: ティアか装備条件のレベル(例: T2、LV65) */
+  .bd { flex:none; margin-top:1px; border:1px solid #8a93a6; color:var(--text); border-radius:5px; padding:0 5px; font-size:11px; line-height:1.55; white-space:nowrap; }
+  /* 赤字(付けても効果が無いサポート): 名前を赤字にし、名前の右に「効果なし」の印。付けた行(青い行)は名前を白に戻し、印は残す。
+     説明は、上の帯の文だけに出す(マウスを乗せた時の詳細には出さない) */
+  .col li.red > .nm, .d-sup.red .nm { color:#ff9999; }
+  .col li.red.on > .nm { color:var(--text); }
+  .nr { display:inline-block; margin-left:5px; border:1px solid #ff9999; color:#ff9999; background:#1b1e24; border-radius:5px; padding:0 5px; font-size:11px; line-height:1.5; vertical-align:1px; white-space:nowrap; }
+  .col li .en { display:block; color:var(--sub); font-size:11px; }
+  .col li .tag2 { color:#f0b36a; font-size:11px; margin-left:4px; }
+  /* ジェムの色の線(行の左端。DB の color を持つ行だけ。POE1 はスキルとサポート、POE2 はサポートだけ)。赤 = 筋力、緑 = 器用さ、青 = 知力、白 = 能力値の条件なし。
+     緑は、色覚の2型でも赤と明るさで見分けられる明るい緑。付けた行(青い行)では、線の右に暗い線を入れて、青い背景から見分けやすくする
+     (2026-12-10 ユーザーが選んだ案「見分けやすい線」)。
+     線のある行は、左の余白を線の分(3px)だけ詰めて、名前の欄の幅を線の無い行と同じにする。線の分だけ名前の欄が狭くなり、名前や「効果なし」の印が折り返して行が高くならないようにするため
+     (2026-12-10 ユーザー「余白を詰めて進めて」) */
+  li.c-r { border-left:3px solid #d9534f; } li.c-g { border-left:3px solid #86d986; } li.c-b { border-left:3px solid #4a90d9; } li.c-w { border-left:3px solid #bbb; }
+  .col li.c-r, .col li.c-g, .col li.c-b, .col li.c-w { padding-left:5px; }
+  .col li.on.c-r, .col li.on.c-g, .col li.on.c-b, .col li.on.c-w { box-shadow:inset 1px 0 0 #1b1e24; }
+  /* スキルの詳細(左の枠と、マウスを乗せた時の表示で同じ形) */
+  .d-head { display:flex; align-items:flex-start; gap:6px; }
+  .d-name { flex:1; min-width:0; font-size:17px; font-weight:bold; line-height:1.35; }
+  #mainClear { background:none; border:none; color:var(--sub); cursor:pointer; font-size:18px; line-height:1; padding:2px 4px; }
+  #mainClear:hover { color:var(--text); }
+  .d-en { color:var(--sub); font-size:12px; }
+  .d-extra { color:#f0b36a; font-size:12px; margin-top:2px; }
+  .d-tags { color:var(--head); font-size:13px; margin-top:6px; }
+  .d-text { margin-top:8px; line-height:1.6; white-space:pre-line; }
+  .d-sub { color:var(--sub); font-size:12px; margin-top:10px; }
+  .d-stats { margin:4px 0 0; padding-left:1.2em; line-height:1.55; }
+  .d-label { font-size:13px; font-weight:bold; color:#cfd6e4; margin-top:8px; }
+  .d-wait { color:var(--sub); font-size:13px; margin-top:8px; }
+  .d-note { margin-top:12px; color:#f0b36a; font-size:13px; line-height:1.5; }
+  .d-note.top { margin:0 0 8px; }
+  /* 左の枠の「付けたサポート」の一覧 */
+  .d-supH { color:var(--head); font-size:13px; margin:10px 0 4px; }
+  .d-sup { display:flex; align-items:center; gap:6px; background:#2a2e37; border-radius:4px; padding:3px 4px 3px 8px; margin-bottom:3px; font-size:14px; line-height:1.4; }
+  .d-sup .nm { flex:1; min-width:0; }
+  .d-sup .ast { color:#f0b36a; margin-left:4px; }
+  .d-sup button { background:none; border:none; color:var(--sub); cursor:pointer; font-size:16px; line-height:1; padding:2px 4px; }
+  .d-sup button:hover { color:var(--text); }
+  .d-supNote { color:var(--sub); font-size:12px; line-height:1.5; margin-top:2px; }
+  /* 付けたサポートにマウスを乗せた時の、数値に入らない効果の文(サポートの詳細の上) */
+  .d-ast { margin-bottom:10px; padding-bottom:8px; border-bottom:1px solid var(--line); }
+  .d-ast .d-label { margin-top:0; color:#f0b36a; }
+  /* 数値の欄(コスト・装備条件など): 左に名前、右に値 */
+  .d-props { display:grid; grid-template-columns:max-content minmax(0,1fr); column-gap:10px; row-gap:1px; margin-top:4px; font-size:.9em; line-height:1.5; }
+  .d-props .k { color:var(--sub); }
+  .d-props .v { overflow-wrap:anywhere; }
+  .d-props .w { grid-column:1 / -1; }
+  /* 1つのジェムが持つ2つ目以降のスキル */
+  .d-part { margin-top:14px; padding-top:8px; border-top:1px solid var(--line); font-size:1.05em; font-weight:bold; color:#cfd6e4; }
+  .d-empty { color:var(--sub); line-height:1.6; }
+  /* マウスを乗せた時の詳細(#tip)と、右クリックで固定した詳細(#pinBody)。中身と形は同じ */
+  #tip, #pinBody { width:360px; max-width:calc(100vw - 16px); max-height:calc(100vh - 16px); overflow:hidden; background:#1b1e24; border:1px solid var(--line); border-radius:6px; padding:10px 12px; box-shadow:0 6px 18px rgba(0,0,0,.5); font-size:14px; }
+  #tip { position:fixed; z-index:50; pointer-events:none; }
+  #tip[hidden], #pin[hidden] { display:none; }
+  /* 1列では文字を一番小さくしても入らない時だけ、2列に分ける。見出しと中身は、なるべく同じ列に置く */
+  #tip.two, #pinBody.two { width:736px; column-count:2; column-gap:16px; }
+  #tip.two li, #tip.two .d-props, #pinBody.two li, #pinBody.two .d-props { break-inside:avoid; }
+  #tip.two .d-part, #tip.two .d-label, #tip.two .d-sub, #pinBody.two .d-part, #pinBody.two .d-label, #pinBody.two .d-sub { break-after:avoid; }
+  /* 右クリックで固定した詳細: 中の文字を選んでコピーできる。右上の「×」で閉じる。マウスを乗せた時の詳細は、この上に出す */
+  #pin { position:fixed; z-index:45; }
+  #pinBody { user-select:text; }
+  #pinClose { position:absolute; top:-8px; right:-8px; width:24px; height:24px; padding:0; border-radius:50%; background:#2b2f38; border:1px solid #8a93a6; color:var(--text); font-size:15px; line-height:1; cursor:pointer; }
+  #pinClose:hover { background:#3a3f4b; }
+  /* DB ボタン(メインスキルの枠の見出しの右と、右クリックで固定した詳細の名前の右。poe2db・poedb のページを、新しいタブで開く)。
+     形と色は MouseoverPassiveViewer の DB ボタンと同じで、小さくした物。見出しの高さは変えない */
+  #mainPanel > h2 { position:relative; }
+  /* 詳細の文字を選んでコピーした時に、ボタンの「DB」の文字が入らないように、ボタンの中は選べないようにする */
+  .dbbtn { position:absolute; right:8px; top:50%; transform:translateY(-50%); width:32px; height:24px; background:#1e160e; border:2px solid #c8a050; border-radius:5px; cursor:pointer; user-select:none; }
+  .dbbtn:hover { filter:brightness(1.25); }
+  .dbbtn svg { display:block; width:100%; height:100%; }
+  /* 固定した詳細の DB ボタン: 名前の右。名前の行の高さは変えない(上下を 1px ずつ食い込ませる)。
+     右上の「×」から離すため、右端から 8px 空ける。名前の欄の幅を保つため、名前との間は 2px にする(今の名前は、全部1行に収まる) */
+  #pinBody .d-head { gap:2px; }
+  #pinBody .dbbtn { position:static; transform:none; flex:none; margin:-1px 8px -1px 0; }
+  /* お気に入り(2026-12-10。仕様書.md「お気に入り」): 左の枠の上の「お気に入り読み出し ▼」と一覧、左の枠の見出しの「☆ お気に入り登録」と登録の枠。
+     一覧と登録の枠は、右クリックで固定した詳細(#pin)の上、マウスを乗せた時の詳細(#tip)の下に出す */
+  #favWrap { position:relative; align-self:flex-start; }
+  #favMenu { display:none; position:absolute; top:100%; left:0; z-index:46; margin-top:4px; width:320px; max-height:60vh; flex-direction:column; background:#1b1e24; border:1px solid var(--line); border-radius:6px; box-shadow:0 6px 18px rgba(0,0,0,.5); }
+  #favWrap.open #favMenu { display:flex; }
+  /* 一覧(多い時は、この中をスクロールする)。下の「ファイルに保存」「ファイルから読み込む」は、いつも見える */
+  #favList { flex:1 1 auto; min-height:0; overflow-x:hidden; overflow-y:auto; padding:6px; }
+  .fav-h { color:var(--sub); font-size:12px; padding:2px 4px 6px; }
+  .fav-empty { color:var(--sub); font-size:13px; line-height:1.6; padding:0 4px 4px; }
+  .fav-row { display:flex; align-items:flex-start; margin-bottom:3px; background:#2a2e37; border-radius:4px; }
+  .fav-row:hover { background:#353a45; }
+  .fav-row.ask, .fav-row.ask:hover { background:#2a2e37; outline:1px solid #8a93a6; }
+  .fav-open { flex:1; min-width:0; display:block; text-align:left; background:none; border:none; color:var(--text); cursor:pointer; padding:4px 4px 5px 8px; font:inherit; }
+  .fav-open.off { opacity:.45; cursor:default; }
+  .fav-name { display:block; font-size:14px; font-weight:bold; line-height:1.4; overflow-wrap:anywhere; }
+  .fav-what, .fav-line { display:block; }
+  .fav-line { color:var(--sub); font-size:12px; line-height:1.45; overflow-wrap:anywhere; }
+  .fav-line .miss { color:#f0b36a; }
+  .fav-del { flex:none; background:none; border:none; color:var(--sub); cursor:pointer; font-size:16px; line-height:1; padding:6px 8px; }
+  .fav-del:hover { color:var(--text); }
+  .fav-q { flex:1; min-width:0; padding:6px 8px; font-size:13px; line-height:1.5; overflow-wrap:anywhere; }
+  .fav-btns { display:flex; gap:6px; margin-top:6px; }
+  .fav-btns.end { justify-content:flex-end; }
+  .fav-btns.stack { flex-direction:column; }
+  .fav-btns .btn { font-size:13px; padding:4px 10px; }
+  /* 初めに選ばれているボタンなど(白い文字が読めるように、選択中のゲームのボタンより暗い青にする) */
+  .btn.primary { background:#2b6cb0; border-color:#4a90d9; color:#fff; }
+  .btn[aria-disabled="true"] { opacity:.45; cursor:default; }
+  #favFoot { flex:none; border-top:1px solid var(--line); padding:6px; }
+  #favFoot > .fav-btns { margin-top:0; }
+  #favFoot > .fav-btns .btn { flex:1 1 0; min-width:0; padding:5px 4px; }
+  #favAsk { margin-top:6px; font-size:13px; line-height:1.5; }
+  #favMsg { margin-top:6px; color:var(--sub); font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
+  #favMsg.error { color:#ff8a80; }
+  /* 見出しの「☆ お気に入り登録」(DB ボタンの左。間は 8px。見出しの高さは変えない) */
+  #favReg { position:absolute; right:48px; top:50%; transform:translateY(-50%); height:24px; padding:2px 8px; font-size:12px; line-height:1.4; white-space:nowrap; }
+  /* 登録の枠(「☆ お気に入り登録」の下。左の枠の中に収める) */
+  #favRegBox { position:absolute; right:8px; z-index:46; width:300px; overflow-x:hidden; overflow-y:auto; background:#1b1e24; border:1px solid var(--line); border-radius:6px; padding:10px 12px; box-shadow:0 6px 18px rgba(0,0,0,.5); font-size:14px; }
+  #favRegBox .t { color:var(--head); font-weight:bold; }
+  #favRegBox label { display:block; margin:8px 0 3px; }
+  #favRegBox input { width:100%; padding:5px 8px; background:#111317; color:var(--text); border:1px solid var(--line); border-radius:4px; font-size:14px; font-family:inherit; }
+  #favRegBox .fav-what { margin-top:8px; }
+  #favRegBox .fav-q { padding:0; margin-top:8px; }
+  .fav-err { margin-top:6px; color:#ff8a80; font-size:13px; }
+  #favMenu [hidden], #favRegBox[hidden], #favRegBox [hidden] { display:none; }
+  footer { padding:6px 16px; color:var(--sub); font-size:11px; border-top:1px solid var(--line); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Synergy Checker</h1>
+  <div class="group" id="gameButtons" role="group" aria-label="ゲーム">
+    <button class="btn" data-game="poe1">POE1</button>
+    <button class="btn" data-game="poe2">POE2</button>
+  </div>
+  <div><label for="filter">スキル名</label><input type="search" id="filter" placeholder="スキル名の一部(日本語・英語)"></div>
+  <div><label for="supFilter">サポート内容</label><input type="search" id="supFilter" list="supHistory" autocomplete="off" placeholder="説明・効果の文の一部"><datalist id="supHistory"></datalist></div>
+  <div id="redLegend" class="legend" hidden></div>
+</header>
+<div id="filters"></div>
+<div id="status">データを読み込んでいます…</div>
+<div id="area">
+  <div id="leftCol">
+    <div id="favWrap"><button id="favLoad" class="btn" type="button" aria-haspopup="true" aria-expanded="false"></button>
+      <div id="favMenu"><div id="favList"></div>
+        <div id="favFoot"><div class="fav-btns"><button id="favSave" class="btn" type="button"></button><button id="favOpen" class="btn" type="button"></button></div>
+          <div id="favAsk" hidden></div><div id="favMsg" role="status" hidden></div><input id="favFile" type="file" accept=".json,application/json" hidden></div></div></div>
+    <section id="mainPanel"><h2>メインスキル<button id="favReg" class="btn" type="button"></button><a id="mainDb" class="dbbtn" hidden></a></h2>
+      <div id="favRegBox" role="dialog" aria-labelledby="favRegTitle" hidden></div><div id="mainBody"></div></section>
+  </div>
+  <div id="board"></div>
+</div>
+<div id="tip" hidden></div>
+<div id="pin" hidden><div id="pinBody"></div><button id="pinClose" type="button"></button></div>
+<footer>
+  This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
+  データ: RePoE(https://repoe-fork.github.io/)、RePoE の dat-export、Grinding Gear Games のパッシブツリーの公開データ、go-pob-data(POE2 の効果の文と、POE1 のアセンダンシーのスキルの効果の文。https://github.com/Vilsol/go-pob-data)。
+  サポートジェムを付けた時の数値の変化は、Path of Building Community(MIT ライセンス。https://github.com/PathOfBuildingCommunity)の対応表(どの効果がどの数値を変えるか)を使って計算します(RePoE が公開している写し: https://repoe-fork.github.io/pob-data/)。
+</footer>
+<script>
+"use strict";
+// 見出しにしないタグ(能力値・内部用)
+const HIDDEN_TAGS = new Set(["strength", "dexterity", "intelligence", "grants_active_skill", "support", "low_max_level", "awakened", "exceptional", "lineage"]);
+const OTHER = "その他";
+const ASC_NOTE = "このスキルはアセンダンシーから直接もらうため、ゲームではサポートジェムを付けられません。右の列は、同じタグの効果を持つサポートジェムです(シナジーを探す参考)。タグは、このスキルの種類から決めています。";
+const CANNOT_NOTE = "このスキルには、ゲームではサポートジェムを付けられません。";
+// 1つのスキルに付けられるサポートの数(ゲームと同じ。POE2 は宝飾職人のオーブで増やせる最大が 5 個、POE1 は 6 リンク = スキル1つとサポート5つ)
+const MAX_SUPPORTS = 5;
+const SUP_EMPTY_NOTE = "右の列のサポートジェムをクリックすると、ここに入ります(" + MAX_SUPPORTS + "個まで)。";
+const SUP_MAX_NOTE = "サポートジェムは" + MAX_SUPPORTS + "個まで付けられます(ゲームと同じ)。";
+// 同じカテゴリーのサポート: ゲームの文(ClientStrings の ItemErrorSupportGemFamilyLimitReached)を使う。読めない時だけ、この文
+const SUP_FAMILY_NOTE = "このカテゴリーのサポートジェムを{0}個、このスキルにすでにソケットしています。";
+const SUP_TYPE_NOTE = "付けたサポート「{0}」でスキルの種類が変わるため、このサポートは付けられません。";
+const SUP_BREAK_NOTE = "付けると、スキルの種類が変わり、付けたサポート「{0}」が付けられなくなります。";
+const NO_SUPPORT_NUM_NOTE = "ゲームではサポートを付けられないため、数値は変わりません。";
+const AST_NOTE = "＊ 数値に入らない効果があります(マウスを乗せると表示します)。";
+const AST_HEAD = "数値に入らない効果";
+// フィルターの段の数値の下に、数値に入らない効果の文を並べる時の見出し
+const AST_NUM_HEAD = "＊ " + AST_HEAD;
+// 赤字(付けても効果が無いサポート)の印と、上の帯の説明の文(印の後ろに続ける。2026-12-10 ユーザーの文のまま)
+const RED_LEGEND = "は、メインスキルと直接シナジーの効果はありません。装備品やパッシブスキルを確認してください。";
+// 赤字にするかは、理由の文が作れるかで決める。理由の文は、画面に出さない(2026-12-10 ユーザー「マウスオーバーした時の表示はどこかで一箇所表示しておけば良い。くどい。」)。
+// 理由の文は「(このスキルでは|このスキルと付けたサポートでは) + 足りない物 + ため、効果がありません。」。足りない物の名前は DB の red.names(ゲームの言葉の表)。
+// サポート自身が条件の状態異常を付与できなくする時は「このサポートを付けると、〜を付与できなくなるため、効果がありません。」。
+// 武器などで補える時と、敵に付いた状態異常が条件のサポート(ほかのスキルが付与した物でも効く)は、決め方の断り書きを足す
+// (付与できなくする効果やダメージを与えない事で足りない時は、補えないので足さない)
+const RED_MARK = "効果なし";
+const RED_HEAD = "このスキルでは", RED_HEAD_SUPS = "このスキルと付けたサポートでは", RED_TAIL = "ため、効果がありません。";
+const RED_OUTSIDE = "武器・パッシブスキル・ほかのスキルの効果は、考慮していません。";
+// 名前が DB に無い時の、足りない物の文
+const RED_UNKNOWN = "このサポートが働く条件を満たせない";
+// サポート自身が、条件の状態異常を付与できなくする時の文(「このサポートを付けると、凍結を付与できなくなるため、効果がありません。」)
+const RED_SELF_HEAD = "このサポートを付けると、", RED_SELF_VERB = "付与できなくなる";
+// ゲームの言葉の表に名前が無い物(継続ダメージ・ダメージ・POE1 の燃焼ダメージ)と、ヒットだけのダメージの前に付ける言葉。
+// 種類ごとの継続ダメージは、種類の名前(「物理ダメージ」など)の「ダメージ」を「継続ダメージ」にした物(ゲームの文と同じ「物理継続ダメージ」)
+const RED_WORDS = { dot: "継続ダメージ", dmg: "ダメージ", burn: "燃焼ダメージ" }, RED_HIT = "ヒットの";
+// 赤字の判定のデータの知らせ(フィルターの段の下の状態の欄)。DB に無い時と、DB を作る時に一部を読めなかった時(DB の red.warn)
+const RED_MISSING = "効果が無いサポートを赤字で表示するデータが無いため、赤字を表示していません。";
+const RED_WARN = "赤字表示に使うデータの一部を読み込めませんでした({0})";
+const CALC_ERROR = "数値の変化を計算するデータを読み込めませんでした({0})";
+const CALC_FAIL = "数値を計算できませんでした({0})";
+const NONE_VALUE = "なし";
+// サポート内容の検索(サポートジェムの列を、説明・効果の文で絞る)の履歴: 新しい順に 20 件まで。このブラウザに保存する(POE1・POE2 で同じ履歴)
+const SUP_HISTORY_KEY = "sgf.supHistory", SUP_HISTORY_MAX = 20;
+// サポート内容の検索とサポートの段で、当てはまるサポートが1つも無い時の列の見出し
+const SUP_NONE_TITLE = "サポートジェム";
+// DB ボタン: スキル・サポートジェムのページ(日本語)を、新しいタブで開く。
+// アドレスは、英語の名前からアポストロフィを外し、空白を「_」にした物(poe2db・poedb の決まり。例: Zarokh's Revolt → Zarokhs_Revolt)
+const DB_SITES = { poe1: { name: "poedb", url: "https://poedb.tw/jp/" }, poe2: { name: "poe2db", url: "https://poe2db.tw/jp/" } };
+const DB_OPEN = "{0} で開く";
+// DB ボタンにマウスを乗せた時の説明の頭(「「名前」を poe2db で開く」)
+const DB_ONE = "「{0}」を ";
+// DB ボタンの絵(MouseoverPassiveViewer の DB ボタンと同じ形と色の、円柱に「DB」。小さくしても読めるように、文字を大きくした)
+const DB_ICON = '<svg viewBox="0 0 60 52" aria-hidden="true"><path d="M8,10 L8,42 A22,6 0 0 0 52,42 L52,10" fill="#3a2a16" stroke="#e0b860" stroke-width="3"/>' +
+  '<ellipse cx="30" cy="10" rx="22" ry="6" fill="#5a4220" stroke="#e0b860" stroke-width="3"/>' +
+  '<text x="30" y="41" fill="#ffe08a" font-size="27" font-weight="bold" font-family="sans-serif" text-anchor="middle">DB</text></svg>';
+// 右クリックで固定した詳細の「×」の説明
+const PIN_CLOSE = "閉じる";
+// お気に入り(2026-12-10 ユーザー「最後にお気に入り登録を作りたい。…」「ファイルの保存をつけて、進めて」。仕様書.md「お気に入り」)。
+// このブラウザに保存する(鍵 sgf.favorites)。名前は 40 文字まで
+const FAV_KEY = "sgf.favorites", FAV_NAME_MAX = 40;
+const FAV_GAMES = { poe1: "POE1", poe2: "POE2" };
+const FAV_REG = "☆ お気に入り登録", FAV_REG_DONE = "★ 登録しました";
+const FAV_REG_TIP = "今のメインスキルと付けたサポートを、名前を付けて登録します。", FAV_REG_OFF = "メインスキルを選択すると、登録できます。";
+const FAV_REG_TITLE = "お気に入り登録", FAV_NAME_LABEL = "名前";
+const FAV_OK = "登録", FAV_CANCEL = "キャンセル", FAV_REPLACE = "置き換える", FAV_DELETE = "削除";
+const FAV_EXISTS = "「{0}」は既に登録されています。置き換えますか？";
+const FAV_STORE_ERROR = "このブラウザに保存できませんでした。";
+const FAV_LOAD = "お気に入り読み出し ▼", FAV_LIST_HEAD = "{0} のお気に入り({1} 件)";
+const FAV_EMPTY = "お気に入りはありません。メインスキルを選択して、見出しの「お気に入り登録」を押すと登録できます。";
+const FAV_MAIN = "メインスキル: ", FAV_SUPS = "付けたサポート: ", FAV_NONE = "なし";
+const FAV_MISSING = "(今のデータにありません)", FAV_CANNOT = "(付けられません)";
+const FAV_OFF_ROW = "メインスキルが今のデータにないため、読み出せません。", FAV_WAIT = "データを読み込んでいます…";
+const FAV_DEL_TITLE = "「{0}」を削除", FAV_DEL_Q = "「{0}」を削除しますか？";
+const FAV_SAVE = "ファイルに保存", FAV_OPEN = "ファイルから読み込む";
+const FAV_SAVE_TIP = "全部のお気に入り(POE1・POE2)を、1つのファイルに保存します。ほかのブラウザや PC に移す時に使います。";
+const FAV_SAVE_NONE = "保存するお気に入りがありません。";
+const FAV_OPEN_TIP = "「ファイルに保存」で保存したファイルのお気に入りを、今のお気に入りに足します。";
+// ファイルの形: { app, kind, version, saved, favorites: [保存の形と同じ] }
+const FAV_FILE_NAME = "SynergyChecker_お気に入り_{0}.json", FAV_FILE_TYPE = "Synergy Checker のお気に入り", FAV_FILE_APP = "SynergyChecker", FAV_FILE_KIND = "favorites";
+const FAV_SAVED = "「{0}」に保存しました({1} 件)。", FAV_DOWNLOADED = "「{0}」をダウンロードしました({1} 件)。", FAV_SAVE_ERROR = "ファイルに保存できませんでした({0})。";
+const FAV_IMPORTED = "「{0}」から {1} 件を読み込みました(POE1 {2} 件・POE2 {3} 件)。";
+const FAV_IMPORT_NONE = "「{0}」のお気に入りは、全部登録済みです。", FAV_IMPORT_EMPTY = "「{0}」には、読み込めるお気に入りがありません。";
+const FAV_IMPORT_ZERO = "「{0}」から読み込んだお気に入りはありません。", FAV_IMPORT_KEPT = "同じ名前の {0} 件は、今の内容のまま残しました。";
+const FAV_IMPORT_BAD = "「{0}」は読み込めません(Synergy Checker のお気に入りのファイルではありません)。", FAV_IMPORT_SKIP = "内容に誤りがある {0} 件は、読み込みませんでした。";
+const FAV_IMPORT_Q = "同じ名前で中身の違うお気に入りが {0} 件あります。";
+const FAV_IMPORT_REPLACE = "ファイルの内容に置き換える", FAV_IMPORT_KEEP = "置き換えずに、ほかを読み込む";
+const $ = id => document.getElementById(id);
+const cache = {};
+// sups: メインスキルに付けたサポート(付けた順)
+let state = { game: localStorage.getItem("sgf.game") || "poe1", data: null, main: null, sups: [], filters: {} };
+
+// 名前の中の差し込みの印(例: 「コンパニオン：{0}」の「：{0}」)は外す
+const stripSlot = t => String(t || "").replace(/[:：]?\s*\{\d*\}/g, "").trim();
+
+// PoB と同じ判定: 後置記法の式(AND・OR・NOT)を計算し、残った値のどれかが真なら当てはまる
+function typeMatch(expr, types, minionTypes) {
+  const st = [];
+  for (const t of expr) {
+    if (t === "OR") { const b = st.pop(); st.push(st.pop() || b); }
+    else if (t === "AND") { const b = st.pop(); st.push(st.pop() && b); }
+    else if (t === "NOT") st.push(!st.pop());
+    else st.push(types.has(t) || (minionTypes ? minionTypes.has(t) : false));
+  }
+  return st.some(Boolean);
+}
+// 1つのジェムが2つ以上のスキルを持つ時は、どれか1つに付けられれば出す(PoB と同じく、ジェムに付けたサポートは全部のスキルに当たる)。
+// ゲームでサポートを付けられないスキル(アセンダンシーから直接もらうスキルと、表の印が付いたスキル)には、どのサポートも付けられない
+const fitsPart = (sup, p) => !(sup.excluded.length && typeMatch(sup.excluded, p.types)) && (!sup.allowed.length || typeMatch(sup.allowed, p.types, p.minionTypes));
+// 付けたサポートが足すスキルの種類(データの added_types)を入れた、スキルの種類。
+// PoB と同じく、付けられるサポートが足す種類を、付けられるサポートが増えなくなるまでくり返し足す
+function partsWith(skill, sups) {
+  const parts = (skill.parts || [skill]).map(p => ({ types: new Set(p.types), minionTypes: new Set(p.minionTypes) }));
+  const done = new Set();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const s of sups) if (!done.has(s) && parts.some(p => fitsPart(s, p))) {
+      done.add(s); grew = true;
+      for (const p of parts) { for (const t of s.added || []) p.types.add(t); for (const t of s.addedMinion || []) p.minionTypes.add(t); }
+    }
+  }
+  return parts;
+}
+// サポートを全部付けた時に、どれも付けられるか(ほかのサポートが足した種類で、付けられなくなる物が無いか)
+const allFit = (skill, sups) => { const parts = partsWith(skill, sups); return sups.every(s => parts.some(p => fitsPart(s, p))); };
+// サポートを1つだけ付けた時に、付けられるか(DB の fits。ゲームでサポートを付けられないスキルには、どのサポートも付けられない)
+const canSupport = (sup, skill) => { const f = state.data.fits.get(skill.id); return !!f && f.has(sup.id); };
+const nameOf = x => x.ja || x.en;
+const sortByName = (a, b) => nameOf(a).localeCompare(nameOf(b), "ja");
+const extra = x => (x.asc ? "【アセンダンシー: " + x.asc + "】" : "") + (x.note ? "【" + x.note + "】" : "");
+const visibleTags = x => x.tags.filter(t => !HIDDEN_TAGS.has(t) && state.data.tagName(t));
+
+function itemMatches(skill, value) {
+  const i = value.indexOf(":"), k = value.slice(0, i), v = value.slice(i + 1);
+  if (k === "tag") return skill.tags.includes(v);
+  if (k === "src") return v === "asc" ? isAscSkill(skill) : !isAscSkill(skill);
+  if (k === "asc") return (skill.ascList || []).includes(v);
+  if (k === "color") return skill.color === v;
+  if (k === "tier") return (skill.tier || 0) === Number(v);
+  if (k === "lineage") return !!skill.lineage;
+  if (k === "nomark") return isNoMark(skill);
+  return false;
+}
+// 無印のサポート: ティアもリネージュも無い物
+const isNoMark = s => !(s.tier > 0) && !s.lineage;
+// アセンダンシーのスキル: アセンダンシーの名前が分かった物。名前を読めなかった時は、内部の名前がアセンダンシーのジェムだけの物
+const isAscSkill = s => (s.ascList || []).length > 0 || (s.ids || [s.id]).every(id => /Ascendancy/i.test(id));
+// 同じ段の中はどれか、違う段の間は全部に当てはまる物。target: 段が絞る列(skill: スキルの列、support: サポートジェムの列)
+function passSel(x, target) {
+  for (const def of state.data.filterDefs) {
+    const vals = state.filters[def.id];
+    if ((def.target || "skill") === target && vals && vals.size && ![...vals].some(v => itemMatches(x, v))) return false;
+  }
+  return true;
+}
+function passFilters(skill) {
+  if (!passSel(skill, "skill")) return false;
+  const f = $("filter").value.trim().toLowerCase();
+  return !f || (nameOf(skill) + " " + skill.en + " " + extra(skill)).toLowerCase().includes(f);
+}
+// サポート内容の検索(2026-12-09 ユーザー「サポートジェムの文言を検索するようにして」): 入力した言葉を、サポートの名前・タグ・説明の文・数値の欄・効果の文
+// (詳細に出す文から、装備条件と「レベル N の値」を除いた物。DB の search)から探す。空白で区切ると、全部の言葉を含む物。全角と半角、大文字と小文字は区別しない
+const normText = t => String(t || "").normalize("NFKC").toLowerCase();
+const supWords = () => normText($("supFilter").value).split(/\s+/).filter(Boolean);
+function passSupFilters(s) {
+  if (!passSel(s, "support")) return false;
+  const words = supWords();
+  if (!words.length) return true;
+  const t = state.data.search[s.id] || "";
+  return words.every(w => t.includes(w));
+}
+function renderFilters() {
+  const box = $("filters"); box.innerHTML = "";
+  for (const def of state.data.filterDefs) {
+    const sel = state.filters[def.id] || (state.filters[def.id] = new Set());
+    const wrap = document.createElement("div"); wrap.className = "filter";
+    const btn = document.createElement("button"); btn.className = "btn" + (sel.size ? " on" : "");
+    btn.textContent = def.title + (sel.size ? "(" + sel.size + ")" : "") + " ▼";
+    btn.addEventListener("click", e => { e.stopPropagation(); const open = wrap.classList.contains("open"); closeMenus(); if (!open) wrap.classList.add("open"); });
+    const menu = document.createElement("div"); menu.className = "menu";
+    menu.addEventListener("click", e => e.stopPropagation());
+    // 入手(ジェム・アセンダンシーのスキル・アセンダンシーごと)は、1つだけ選ぶ。ほかの段は、いくつでも選べる
+    const single = def.id === "source";
+    for (const it of def.items) {
+      const lab = document.createElement("label"), cb = document.createElement("input");
+      if (it.sub) lab.className = "sub";
+      cb.type = single ? "radio" : "checkbox"; cb.checked = sel.has(it.value);
+      if (single) cb.name = "filter-" + def.id;
+      cb.addEventListener("change", () => {
+        if (single) sel.clear();
+        if (cb.checked) sel.add(it.value); else sel.delete(it.value);
+        btn.className = "btn" + (sel.size ? " on" : ""); btn.textContent = def.title + (sel.size ? "(" + sel.size + ")" : "") + " ▼";
+        renderBoard();
+      });
+      lab.append(cb, document.createTextNode(it.label)); menu.appendChild(lab);
+    }
+    const clr = document.createElement("button"); clr.className = "btn clear"; clr.textContent = "この段の選択を外す";
+    clr.addEventListener("click", () => { sel.clear(); renderFilters(); renderBoard(); });
+    menu.appendChild(clr);
+    wrap.append(btn, menu); box.appendChild(wrap);
+  }
+  // メインスキルの数値(フィルターのボタンと「フィルターリセット」の間)
+  const nums = document.createElement("div"); nums.id = "numbers"; box.appendChild(nums);
+  const reset = document.createElement("button"); reset.id = "resetFilters"; reset.className = "btn"; reset.textContent = "フィルターリセット";
+  reset.addEventListener("click", resetAll);
+  box.appendChild(reset);
+  renderNumbers();
+}
+// フィルターリセット: 開いた時と同じ状態に戻す(フィルター・スキル名とサポート内容の入力欄・メインスキル・付けたサポートを、全部外す。
+// サポート内容の履歴と、ゲームの選択はそのまま)
+function resetAll() {
+  hideTip(); hidePin(); favRegClose(false); favMenuClose(false);
+  state.main = null; state.sups = []; state.filters = {}; $("filter").value = ""; $("supFilter").value = "";
+  renderFilters(); renderMain(); renderBoard();
+}
+// フィルターの一覧と、お気に入りの一覧を閉じる(片方を開くと、もう片方は閉じる)
+function closeMenus() { for (const w of document.querySelectorAll(".filter.open")) w.classList.remove("open"); favMenuClose(false); }
+document.addEventListener("click", closeMenus);
+
+// レベル: アセンダンシーのスキルはツリーに書かれたレベル。ジェムは 20。ジェムの最高レベル(データの base_item.max_level)が
+// 20 より低い物は、その最高レベル(例: エンパワーは 3、覚醒のサポートは 5、ポータルは 1)。データにそのレベルの値が無い物は、それ以下で一番高いレベル。
+// ただし、ユニーク装備が与えるスキル(例: デスオーラ)は、データの上ではレベルが上がらないジェム(最高レベル 1)で、値はレベル 1 と、装備が与えるレベルの分しか無い。
+// ジェムとして手に入る物は、レベルが上がらなくても、レベル 2 以上の値がある(ポータルは 1〜10)。
+// そのため、最高レベルが 1 で、レベル 2 の値が無い物は、20 以下で一番高いレベル(装備が与えるレベル)にする
+const gemMax = (g, max) => {
+  const m = max || (g.base_item && g.base_item.max_level) || 20;
+  return m === 1 && !(g.per_level || {})[2] ? 20 : Math.min(20, m);
+};
+function poe1Level(g, want, max) {
+  const pl = g.per_level || {};
+  return want && pl[want] ? String(want) : pickLevel(Object.keys(pl), gemMax(g, max));
+}
+// 小数の計算の誤差(例: 0.7 ÷ 0.8 = 0.8749999…、2.01 × 10000 = 20099.999…)で、丸め・切り捨ての結果が 1 ずれないように、ごく小さい値を足して丸める
+const EPS = 1e-9;
+const num2 = v => String(Math.round(v * 100 + EPS) / 100);   // 小数2桁まで(後ろの0は付けない)
+const fix2 = v => (Math.round(v * 100 + EPS) / 100).toFixed(2);   // 小数2桁(後ろの0も付ける)
+const fill = (tpl, ...v) => String(tpl || "").replace(/\{(\d+)\}/g, (m, i) => v[i] !== undefined ? String(v[i]) : m);
+// そのレベルの値。レベルごとの値が無い物は、決まった値(RePoE の static)。辞書の形の値(コストなど)は、項目ごとに合わせる
+function levelValues(x, lv) {
+  const has = v => v !== undefined && v !== null;
+  const st = x.static || {}, pl = (lv && x.per_level && x.per_level[lv]) || {};
+  return {
+    get: k => has(pl[k]) ? pl[k] : st[k],
+    dict: k => {
+      const a = st[k] || {}, b = pl[k] || {}, o = {};
+      for (const n of new Set([...Object.keys(a), ...Object.keys(b)])) { const v = has(b[n]) ? b[n] : a[n]; if (has(v)) o[n] = v; }
+      return o;
+    },
+  };
+}
+// 数値の欄の行を作る。名前がゲーム画面の文に無い行は出さず、知らせに入れる
+function propRows(ui) {
+  const rows = [];
+  const t = id => { const v = ui.byId.get(id); if (v === undefined) { ui.missing.add(id); return ""; } return v; };
+  return {
+    rows, t,
+    // 行 = [名前, 値, ゲーム画面の文の Id](Id は、フィルターの段の数値で、どの数値の行かを見分けるのに使う)
+    add(id, value) { const k = t(id).replace(/[:：]\s*$/, ""); if (k && value) rows.push([k, String(value), id]); },
+    wide(value) { if (value) rows.push([null, String(value)]); },
+    cooldown(v) {
+      const cd = v.get("cooldown"), uses = v.get("stored_uses");
+      if (cd) this.add("ItemDisplaySkillGemCooldownTime", uses > 1 ? fill(t("ItemDisplaySkillGemCooldownValueCount"), fix2(cd / 1000), uses) : fill(t("ItemDisplaySkillGemCooldownValue"), fix2(cd / 1000)));
+    },
+  };
+}
+// コスト・リザーブ: コストの種類の表の順に、ゲームの書き方で並べる
+function costText(ui, dict) {
+  const out = [];
+  for (const id of Object.keys(dict)) if (!ui.costs.some(c => c.id === id)) ui.missing.add("CostTypes:" + id);
+  for (const c of ui.costs) if (c.fmt && dict[c.id] !== undefined && dict[c.id] !== null) out.push(fill(c.fmt, num2(dict[c.id] / c.div)));
+  return out.join("、");
+}
+// POE1: RePoE の gems.json の1つの効果の、そのレベルの数値(DB の numbers.gems の値。装備条件は、DB の詳細に入っている)。
+// opt.speed: アタックスピード・アタックダメージが基本の 100% の時も出す(フィルターの段の数値で、サポートを付けた前後を比べる時)
+function poe1Props(ui, g, lv, opt = {}) {
+  const v = levelValues(g, lv), r = propRows(ui), types = (g.active_skill && g.active_skill.types) || [];
+  const res = v.dict("reservations");
+  const resText = costText(ui, Object.fromEntries([["Mana", res.mana_flat], ["ManaPercent", res.mana_percent], ["Life", res.life_flat], ["LifePercent", res.life_percent]].filter(x => x[1])));
+  if (g.is_support) {
+    const m = v.get("cost_multiplier");
+    if (m != null && m !== 100) r.add("ItemDisplaySkillGemManaMultiplier", m + "%");
+    r.add("ItemDisplaySkillGemManaReservationOverride", resText);
+    r.cooldown(v);
+  } else {
+    r.add("ItemDisplaySkillGemManaReserved", resText);
+    r.add("ItemDisplaySkillGemManaCost", costText(ui, v.dict("costs")));
+    r.cooldown(v);
+    const vaal = v.get("vaal");
+    if (vaal && vaal.souls) {
+      r.add("ItemDisplaySkillGemSoulsPerUse", vaal.souls);
+      if (vaal.stored_uses) r.wide(fill(r.t(vaal.stored_uses > 1 ? "ItemDisplaySkillGemSoulsCanStoreUses" : "ItemDisplaySkillGemSoulsCanStoreUse"), vaal.stored_uses));
+    }
+    if (types.includes("Attack")) {
+      const as = v.get("attack_speed_multiplier"), dm = v.get("damage_multiplier");
+      if (as || opt.speed) r.add("ItemDisplaySkillGemAttackSpeedMultiplier", fill(r.t("PercentageOfBase"), num2(100 + (as || 0))));
+      if (dm || opt.speed) r.add("ItemDisplaySkillGemAttackDamageEffectiveness", fill(r.t("PercentageOfBase"), num2(100 + (dm || 0) / 100)));
+    } else if (g.cast_time != null) {
+      r.add("ItemDisplaySkillGemCastTime", g.cast_time > 0 ? fill(r.t("ItemDisplaySkillGemCastTimeValue"), fix2(g.cast_time / 1000)) : r.t("SkillIsInstant"));
+    }
+    const crit = v.get("crit_chance"), de = v.get("damage_effectiveness");
+    if (crit) r.add("ItemDisplaySkillGemCriticalStrikeChance", fix2(crit / 100) + "%");
+    if (de) r.add("ItemDisplaySkillGemDamageEffectiveness", (100 + de) + "%");
+  }
+  return r.rows;
+}
+// POE2: RePoE の skills.json の1つのスキルの、そのレベルの数値(DB の numbers.defs の値)。会心率とアタックダメージは、効果のまとまりごとに出す(poe2SetProps)。
+// opt.speed: アタックスピードが基本の 100% の時も出す(フィルターの段の数値で、サポートを付けた前後を比べる時)。
+// opt.reserveMore: スピリットのほかのリザーブの文(サポートが、スピリットの代わりにライフをリザーブさせる時)
+function poe2Props(ui, def, lv, opt) {
+  const v = levelValues(def, lv), r = propRows(ui), types = (def.active_skill && def.active_skill.types) || [];
+  const res = v.dict("reservations"), sp = r.t("ItemDisplayGemReservationSpirit");
+  const spirit = [res.spirit && sp ? res.spirit + " " + sp : "", opt.reserveMore].filter(Boolean).join("、");
+  if (def.support_gem) {
+    const m = v.get("cost_multiplier");
+    if (m != null && m !== 100) r.add("ItemDisplaySkillGemCostMultiplier", m + "%");
+    r.add("ItemDisplaySkillGemReservationFromSupport", spirit);
+  } else {
+    r.add("ItemDisplaySkillGemManaReserved", spirit);
+    r.add("ItemDisplaySkillGemManaCost", costText(ui, v.dict("costs")));
+  }
+  r.cooldown(v);
+  if (types.includes("Attack")) {
+    const as = v.get("attack_speed_multiplier");
+    if (as || opt.speed) r.add("ItemDisplaySkillGemAttackSpeedMultiplier", fill(r.t("PercentageOfBase"), num2(100 + (as || 0))));
+  } else if (opt.castTime && !def.support_gem && def.cast_time != null) {
+    r.add("ItemDisplaySkillGemCastTime", def.cast_time > 0 ? fill(r.t("ItemDisplaySkillGemCastTimeValue"), fix2(def.cast_time / 1000)) : r.t("SkillIsInstant"));
+  }
+  if (opt.req) r.add("ItemRequirementsLabel", opt.req);
+  return r.rows;
+}
+// 値を出すレベル: cap(ふつうは 20)。データに cap の値が無い物は、cap 以下で一番高いレベル
+function pickLevel(keys, cap = 20) {
+  const n = keys.map(Number).filter(Number.isFinite);
+  if (!n.length) return null;
+  const le = n.filter(x => x <= cap);
+  return String(le.length ? Math.max(...le) : Math.min(...n));
+}
+// RePoE の skills.json の効果のまとまり → 値(id → 数)。レベルの値が null の物は、決まった値のまま
+function statSetValues(ss, level) {
+  const st = (ss.static && ss.static.stats) || [], pl = ss.per_level && ss.per_level[String(level)], pls = (pl && pl.stats) || [];
+  const vals = new Map();
+  for (let i = 0; i < Math.max(st.length, pls.length); i++) {
+    const base = st[i], ov = pls[i];
+    const id = (ov && ov.id) || (base && base.id);
+    const v = ov && ov.value !== undefined ? ov.value : base ? base.value : undefined;
+    if (!id || v === undefined || v === null) continue;
+    vals.set(id, (vals.get(id) || 0) + v);
+  }
+  return vals;
+}
+// POE2 のスキル・サポートの説明の中身。2つ目以降のスキルは、名前を見出しにして後ろに出す。
+// 2つ目以降のサポートの効果(例: メタジェムのサポートの効果)は、まとまりの名前を付けずに、前の効果の文の後ろに足す(PoB と同じ)
+const poe2LevelKeys = d => Object.keys(((d.stat_sets || [])[0] || {}).per_level || d.per_level || {});
+// レベル: スキルは 20。ジェムの最高レベル(経験値の種類の表)が 20 より低い物は、その最高レベル。
+// サポートジェムはレベルが上がらないので 1(PoB と同じ)
+function poe2Level(s, dt) {
+  const def = s.def;
+  const max = !def.support_gem && dt.req && s.expType != null ? dt.req.maxLevel(s.expType) : 0;
+  const cap = def.support_gem ? 1 : Math.min(20, max || 20);
+  return { lv: pickLevel(poe2LevelKeys(def), cap) || "1", cap };
+}
+// 2つ目以降のスキル・効果の値を出すレベル: 1つ目と同じレベル。そのレベルの値が無い物は、それ以下で一番高いレベル
+const poe2PartLevel = (d, lv, cap) => { const ks = poe2LevelKeys(d); return ks.includes(lv) ? lv : (pickLevel(ks, cap) || "1"); };
+// 2つ目以降のスキルの見出し: スキルの名前。名前が無いスキル(例: ミラージュデッドアイのミラージュ)は、1つ目の効果のまとまりの名前(PoB と同じ)
+function poe2Heading(dt, d) {
+  const id = d.active_skill.id, first = shownSets(d)[0];
+  return (dt.txt && dt.txt.name(id)) || stripSlot(d.active_skill.display_name) || (first ? setLabel(dt, first.label) : "");
+}
+// 効果のまとまりごとの、会心率・アタックダメージと効果の文(まとまりが2つ以上ある物は、まとまりの名前を付ける)。
+// ゲームで表示しないまとまり(名前の表の3番目の値が偽。名前は「非表示」)は出さない
+const shownSets = def => (def.stat_sets || []).filter(ss => !(Array.isArray(ss.label) && ss.label[2] === false));
+// 効果のまとまりの名前(日本語の訳が読めない時は、英語の名前)
+const setLabel = (dt, l) => dt.tr ? dt.tr.label(l) : Array.isArray(l) ? (l[1] || l[0] || "") : "";
+// 効果のまとまりのクリティカルヒット率。2つ目以降のまとまりの値は、データでは1つ目のまとまりの値との差なので、1つ目の値に足す
+// (例: フロストウォールの「ライトニングインフューズ」は、データの値が -2.00% で、ゲームの説明は 9.00%)。差が無いまとまりには出さない(ゲームの説明と同じ)
+function setCrit(def, ss, lv) {
+  const own = levelValues(ss, lv).get("crit_chance"), first = (def.stat_sets || [])[0];
+  return own && first && ss !== first ? own + (levelValues(first, lv).get("crit_chance") || 0) : own;
+}
+// 効果のまとまりの数値(会心率・アタックダメージ)。
+// opt.attackDamage: アタックダメージの値が無い時(100%)も出す(フィルターの段の数値で、サポートを付けた前後を比べる時)
+// opt.crit: クリティカルヒット率(setCrit の値。渡さない時は、ss の値をそのまま使う)
+function poe2SetProps(ui, ss, lv, opt = {}) {
+  const v = levelValues(ss, lv), r = propRows(ui), crit = "crit" in opt ? opt.crit : v.get("crit_chance"), dm = v.get("damage_multiplier");
+  if (crit) r.add("ItemDisplaySkillGemCriticalStrikeChance", fix2(crit / 100) + "%");
+  if (dm || opt.attackDamage) r.add("ItemDisplaySkillGemAttackDamageEffectiveness", num2(dm == null ? 100 : dm) + "%");
+  return r.rows;
+}
+// PoB の効果の印(PoB のプログラムの値で、データには無い)。スキルの種類から決められる印と、継続ダメージの印だけを書く。
+// ほかの印(武器の種類など)が付いた効果は、このスキルに効くかが決まらないので、数値に入れない
+const MF = { Attack: 1n, Spell: 2n, Hit: 4n, Dot: 8n, Cast: 16n, Melee: 256n, Area: 512n, Projectile: 1024n };
+const KF = { Aura: 1n, Curse: 2n, Warcry: 4n, Movement: 8n, Physical: 16n, Fire: 32n, Cold: 64n, Lightning: 128n, Chaos: 256n, Vaal: 512n,
+  Trap: 4096n, Mine: 8192n, Totem: 16384n, Attack: 65536n, Spell: 131072n, Hit: 262144n };
+const KF_ALL = 0x40000000n;   // 印の全部に当てはまる時だけ効く
+const MF_KNOWN = Object.values(MF).reduce((a, b) => a | b, 0n), KF_KNOWN = Object.values(KF).reduce((a, b) => a | b, KF_ALL);
+// スキルの印(PoB と同じ決め方。サポートが足した種類も入れる)。継続ダメージの印は、スキルの印には入れない(ダメージの効果で別に見る)
+function skillCfg(types) {
+  const has = t => types.has(t), attack = has("Attack"), hit = attack || has("Damage") || has("Projectile");
+  let f = 0n, k = 0n;
+  if (hit) { f |= MF.Hit; k |= KF.Hit; }
+  if (attack) f |= MF.Attack; else { f |= MF.Cast; if (has("Spell")) f |= MF.Spell; }
+  if (has("Melee")) f |= MF.Melee; else if (has("Projectile")) f |= MF.Projectile;
+  if (has("Area")) f |= MF.Area;
+  for (const [t, b] of [["Aura", KF.Aura], ["AppliesCurse", KF.Curse], ["Warcry", KF.Warcry], ["Movement", KF.Movement], ["Vaal", KF.Vaal], ["Physical", KF.Physical],
+    ["Fire", KF.Fire], ["Cold", KF.Cold], ["Lightning", KF.Lightning], ["Chaos", KF.Chaos], ["Attack", KF.Attack], ["Spell", KF.Spell]]) if (has(t)) k |= b;
+  if (has("SummonsTotem") || has("UsedByTotem")) k |= KF.Totem; else if (has("Trapped")) k |= KF.Trap; else if (has("RemoteMined")) k |= KF.Mine;
+  return { f, k, attack, types };
+}
+// ---- どの効果が、どの行の数値を変えるか(行の名前は、ゲームのデータから取る。ページに名前を書かない) ----
+// 行の名前の探し方: "id:"(ゲーム画面の文の Id)、"text:"(ゲーム画面の文の英語の文)、"head:"(ゲーム画面の文の「:」より前)、
+// "panel:"(キャラクター画面の数値の表の Id)。先に見つかった物を使う。どれも無い行は出さず、その効果は「数値に入らない効果」のままにする
+function labelOf(ui, calc, cands) {
+  for (const c of cands) {
+    const i = c.indexOf(":"), kind = c.slice(0, i), key = c.slice(i + 1);
+    let t = kind === "id" || kind === "head" ? ui.byId.get(key) : kind === "text" ? ui.byText && ui.byText.get(key) : kind === "panel" ? calc.panel && calc.panel.get(key) : "";
+    if (!t) continue;
+    if (kind === "head") t = t.split(/[:：]/)[0];
+    t = t.replace(/[:：]\s*$/, "").trim();
+    if (t) return t;
+  }
+  return "";
+}
+// ダメージの行(2026-12-08 ユーザーが選んだ形: スキルの値にサポートの効果を掛けた値を、1つの行で出す)。PoB の効果の名前 → 行の名前。
+// 種類の無い「ダメージ」は、アタックダメージの行があるスキルではその行に掛け、ほかのスキルでは「ダメージ」の行に出す。
+// 種類ごとの行(物理だけ・火だけの効果がある時に出す)は、種類の無い効果も掛けた値。元素の効果は、火・冷気・雷にも掛かる
+const DAMAGE_ROWS = [["Damage", ["id:DelveUpgradeTabDamageUpgrade"]],
+  ["PhysicalDamage", ["id:ItemDisplayWeaponPhysicalDamage", "panel:Secondary_PhysicalDamage"]], ["FireDamage", ["id:ItemDisplayWeaponFireDamage", "panel:Secondary_FireDamage"]],
+  ["ColdDamage", ["id:ItemDisplayWeaponColdDamage", "panel:Secondary_ColdDamage"]], ["LightningDamage", ["id:ItemDisplayWeaponLightningDamage", "panel:Secondary_LightningDamage"]],
+  ["ElementalDamage", ["id:ItemDisplayWeaponElementalDamage"]], ["ChaosDamage", ["id:ItemDisplayWeaponChaosDamage", "panel:Secondary_ChaosDamage"]]];
+const DAMAGE_NAMES = new Set(DAMAGE_ROWS.map(([n]) => n));
+const ELEMENTAL = new Set(["FireDamage", "ColdDamage", "LightningDamage"]);
+const ATTACK_DAMAGE_ID = "ItemDisplaySkillGemAttackDamageEffectiveness";
+// 継続ダメージの行(継続ダメージだけに効く効果がある時に出す。種類の無いダメージの効果も掛けた値)
+const DOT_LABEL = ["text:Damage Over Time:"];
+// ほかの数値の行(2026-12-08 ユーザーが選んだ形:「数値の枠にも出す」)。names: PoB の効果の名前(minion: ミニオンに付く効果の名前)。
+// type: その行があるスキルの種類(ゲームの表の Id)。その種類を持たないスキルでは、行を出さずに「数値に入らない効果」にする。
+// form: "pct"(100% → 130%)、"sec"(4秒 → 5.2秒。スキルの元の秒数がデータに無い時は pct)、
+// "count"(3 → 5。スキルの元の数がデータに無い時は、サポートが足す数だけを +0 → +2 と出す。start: キャラクターが元から持つ数)
+const EFFECT_ROWS = [
+  { key: "AreaOfEffect", names: ["AreaOfEffect"], type: "Area", label: ["text:Area of Effect:"], form: "pct" },
+  { key: "Duration", names: ["Duration"], type: "Duration", label: ["head:ItemDisplaySentinelDroneDuration"], form: "sec" },
+  { key: "ProjectileCount", names: ["ProjectileCount"], type: "Projectile", label: ["panel:NumProjectiles", "text:Projectile:"], form: "count", start: 1 },
+  { key: "PierceCount", names: ["PierceCount"], type: "Projectile", label: ["panel:Pierce"], form: "count" },
+  { key: "ProjectileSpeed", names: ["ProjectileSpeed"], type: "Projectile", label: ["panel:ProjectileSpeed"], form: "pct" },
+  { key: "CurseEffect", names: ["CurseEffect"], type: "AppliesCurse", label: ["panel:CurseEffect"], form: "pct" },
+  { key: "TrapThrowingSpeed", names: ["TrapThrowingSpeed"], label: ["panel:TrapThrowSpeed"], form: "pct" },
+  { key: "MineLayingSpeed", names: ["MineLayingSpeed"], label: ["panel:MinePlaceSpeed"], form: "pct" },
+  { key: "TotemLife", names: ["TotemLife"], label: ["panel:TotemLife"], form: "pct" },
+  { key: "MinionDamage", minion: "Damage", label: ["panel:MinionDamage"], form: "pct" },
+  { key: "MinionLife", minion: "Life", label: ["panel:MinionLife"], form: "pct" },
+];
+// その種類のスキルでだけ意味がある効果(PoB の効果の名前 → スキルの印)。当てはまらないスキルでは、このスキルに効かない効果として扱う
+// (例: 「スキルスピード」の効果は、アタック・キャストのスピードのほかに、トーテムの設置・ウォークライのスピードも持つ)
+const NEEDS = { TotemPlacementSpeed: KF.Totem, TotemLife: KF.Totem, TrapThrowingSpeed: KF.Trap, MineLayingSpeed: KF.Mine, WarcrySpeed: KF.Warcry };
+// 行の名前を探した結果(ゲームごとに1回だけ探す)。keys・minion: 行がある効果(名前:種類)、need: その行があるスキルの種類
+function rowInfo(ui, calc) {
+  if (calc.rows) return calc.rows;
+  const label = c => labelOf(ui, calc, c), dmg = new Map(), keys = new Set(), minion = new Set(), need = new Map();
+  for (const [n, c] of DAMAGE_ROWS) { const t = label(c); if (t) dmg.set(n, t); }
+  const fx = EFFECT_ROWS.map(d => ({ ...d, label: label(d.label) })).filter(d => d.label);
+  for (const d of fx) for (const t of d.form === "count" ? ["BASE"] : ["INC", "MORE"]) {
+    if (d.minion) minion.add(d.minion + ":" + t);
+    else for (const n of d.names) { keys.add(n + ":" + t); if (d.type) need.set(n + ":" + t, d.type); }
+  }
+  return calc.rows = { dmg, dot: label(DOT_LABEL), fx, keys, minion, need };
+}
+// 数値に入れる効果のうち、行の表に無い物(PoB の効果の名前と種類)。コストとリザーブは、資源ごとの名前(例: ManaCost)と、全部の資源の名前(例: Cost)
+const HANDLED = (() => {
+  const s = new Set(["Speed:INC", "Speed:MORE", "Speed:BASE", "CritChance:BASE", "CritChance:INC", "CritChance:MORE", "CooldownRecovery:BASE", "CooldownRecovery:INC",
+    "CooldownRecovery:MORE", "AdditionalCooldownUses:BASE", "ExtraSpirit:BASE", "SupportManaMultiplier:MORE", "ReservationMultiplier:MORE",
+    "Cost:INC", "Cost:MORE", "CostEfficiency:INC", "CostEfficiency:MORE"]);
+  for (const t of ["Mana", "Life", "ES", "Rage", "Soul", "Ward"]) for (const n of ["Cost:INC", "Cost:MORE", "Cost:BASE", "CostBase:BASE", "CostNoMult:BASE", "CostEfficiency:INC", "CostEfficiency:MORE"]) s.add(t + n);
+  for (const r of ["", "Mana", "Life", "Spirit"]) for (const n of ["Reserved:INC", "Reserved:MORE", "ReservationEfficiency:INC", "ReservationEfficiency:MORE"]) s.add(r + n);
+  return s;
+})();
+// コスト・リザーブをライフに置き換える効果(ライフの書き方が、コストの種類の表にある時だけ数値に入れる)。
+// コスト: マナの代わりにライフ(全部)、マナの代わりにライフ(割合)。リザーブは、ゲームごとに違う(POE1: マナの代わりにライフ、POE2: スピリットの代わりにライフ)
+const LIFE_COST = ["CostLifeInsteadOfMana:FLAG", "HybridManaAndLifeCost_Life:BASE"];
+const LIFE_RESERVE = { poe1: ["BloodMagicReserved:FLAG"], poe2: ["LifeReservePercentPerSpirit:BASE"] };
+// より多い・より少ないの掛け算の丸め(PoB の Data.lua の値。データには無い): この2つは小数4桁で切り捨て、ほかは小数2桁で四捨五入
+const HIGH_PREC_MORE = new Set(["SupportManaMultiplier", "ReservationMultiplier"]);
+const roundTo = (v, d = 0) => Math.floor(v * 10 ** d + 0.5 + EPS) / 10 ** d;
+const floorTo = (v, d) => Math.floor(v * 10 ** d + 0.0001) / 10 ** d;
+// コスト・リザーブの切り捨て・切り上げ(丸めと同じく、小数の計算の誤差で値が 1 ずれないようにする)
+const floorE = v => Math.floor(v + EPS), ceilE = v => Math.ceil(v - EPS), truncE = v => v < 0 ? ceilE(v) : floorE(v);
+const sumOf = (mods, type, ...names) => mods.reduce((a, m) => m.type === type && names.includes(m.name) ? a + m.value : a, 0);
+const hasFlag = (mods, name) => mods.some(m => m.type === "FLAG" && m.name === name && m.value);
+function moreOf(mods, ...names) {
+  let r = 1;
+  for (const n of names) {
+    let x = 1;
+    for (const m of mods) if (m.type === "MORE" && m.name === n) x *= 1 + m.value / 100;
+    r *= HIGH_PREC_MORE.has(n) ? floorTo(x, 4) : roundTo(x, 2);
+  }
+  return r;
+}
+const isDigits = k => /^\d+$/.test(k);
+const digitVals = o => Object.keys(o).filter(isDigits).sort((a, b) => a - b).map(k => o[k]);
+const MAP_KEYS = new Set(["div", "mult", "base", "value"]);
+// 対応表の1つの値 → [効果, 値] の一覧(PoB と同じ計算: 決まった値、または 値 × mult ÷ div + base)。読めない形の時は null
+function mapMods(m, statValue) {
+  if (!m || typeof m !== "object") return null;
+  const valOf = x => x && x.value !== undefined ? x.value : statValue * (x && x.mult != null ? x.mult : 1) / (x && x.div ? x.div : 1) + (x && x.base ? x.base : 0);
+  const odd = x => !Array.isArray(x) && Object.keys(x).some(k => !isDigits(k) && !MAP_KEYS.has(k));
+  if (odd(m)) return null;
+  const out = [], top = Array.isArray(m) ? null : m;
+  for (const e of Array.isArray(m) ? m : digitVals(m)) {
+    if (!e || typeof e !== "object") return null;
+    if (e.name) { out.push([e, valOf(top)]); continue; }
+    if (odd(e)) return null;
+    const v = valOf(Array.isArray(e) ? null : e);
+    for (const mod of Array.isArray(e) ? e : digitVals(e)) { if (!mod || !mod.name) return null; out.push([mod, v]); }
+  }
+  return out;
+}
+// 効果の条件のうち、スキルの種類の条件(PoB と同じく、挙げた種類のどれかをスキルが持てば当てはまる。neg は逆)を判定する。
+// true: 当てはまる、false: 当てはまらない、null: ほかの条件がある・種類の番号が表に無い(数値に入れない)
+function typeConds(mod, cfg) {
+  if (mod.scalar !== undefined) return null;
+  let ok = true;
+  for (const t of Object.keys(mod).filter(isDigits).map(k => mod[k])) {
+    if (!t || t.type !== "SkillType" || !cfg.types || !cfg.typeName) return null;
+    const names = (t.skillTypeList || [t.skillType]).map(n => cfg.typeName.get(n));
+    if (!names.length || names.some(n => !n)) return null;
+    if (names.some(n => cfg.types.has(n)) === !!t.neg) ok = false;
+  }
+  return ok;
+}
+// ミニオンに付く効果の中身(印・条件が無い物だけ、数値に入れられる)
+function minionMod(mod) {
+  const m = mod.value && mod.value.mod;
+  return m && m.name && !m.flags && !m.keywordFlags && m.scalar === undefined && !Object.keys(m).some(isDigits) ? m : null;
+}
+// 1つの効果: "apply"(数値に入れる)、"skip"(このスキルには効かない)、"miss"(数値に入らない)。
+// 先に、このスキルに効くか(条件・印・スキルの種類)を見て、その後で、数値の行があるかを見る
+function modState(mod, value, cfg) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return "miss";
+  // 条件付きの効果は、数値に入れない。スキルの種類の条件だけは、スキルの種類で決める(当てはまらない時は、このスキルには効かない)
+  const cond = typeConds(mod, cfg);
+  if (cond === null) return "miss";
+  if (!cond) return "skip";
+  if (!Number.isInteger(mod.flags) || !Number.isInteger(mod.keywordFlags)) return "miss";
+  const f = BigInt(mod.flags), k = BigInt(mod.keywordFlags);
+  if ((f & ~MF_KNOWN) || (k & ~KF_KNOWN)) return "miss";
+  // スキルの印に合わない効果は、このスキルには効かない。ミニオンを出すスキルでは、ミニオンのスキルに効くことがあるので、数値に入らない効果にする
+  const hf = f & ~MF.Dot, all = (k & KF_ALL) !== 0n, kk = k & ~KF_ALL;
+  if ((cfg.f & hf) !== hf || (all ? (cfg.k & kk) !== kk : kk !== 0n && (cfg.k & kk) === 0n)) return cfg.minion ? "miss" : "skip";
+  if (NEEDS[mod.name] && !(cfg.k & NEEDS[mod.name])) return "skip";
+  if (mod.name === "MinionModifier" && mod.type === "LIST") {
+    if (!cfg.minion) return "skip";
+    const m = minionMod(mod);
+    return m && cfg.info && cfg.info.minion.has(m.name + ":" + m.type) ? "apply" : "miss";
+  }
+  const key = mod.name + ":" + mod.type, incMore = mod.type === "INC" || mod.type === "MORE";
+  // 継続ダメージだけに効く効果: 種類の無いダメージの効果で、ほかの印が無い物だけ
+  if (f & MF.Dot) return mod.name === "Damage" && f === MF.Dot && k === 0n && incMore && cfg.dot ? "apply" : "miss";
+  if (DAMAGE_NAMES.has(mod.name)) return incMore && cfg.dmg && cfg.dmg.has(mod.name) ? "apply" : "miss";   // 行の名前が無い種類のダメージは入れない
+  // 元の値がスキルに無い数値(例: 武器の値を使うアタックのクリティカル率)を変える効果は、行を出せないので、数値に入らない効果にする
+  if (mod.name === "CritChance" && !cfg.crit) return "miss";
+  if (mod.name === "Speed" && !cfg.speed) return "miss";
+  if (key === "Speed:BASE" && cfg.attack) return "miss";   // アタックに足す時間は、武器で決まる
+  if (HANDLED.has(key) || (cfg.life && cfg.life.has(key))) return "apply";
+  if (!cfg.info || !cfg.info.keys.has(key)) return "miss";
+  const need = cfg.info.need.get(key);
+  return !need || cfg.types.has(need) ? "apply" : "miss";
+}
+// サポートの効果の値(sets: [{ vals: id → 値, own: サポート自身の対応表 }]) → 数値を変える効果と、数値に入らない効果の id。
+// 1つの値が2つ以上の効果を持つ時は、効果ごとに見る(数値に入る物は入れ、入らない物が1つでもあれば、その値の文を「数値に入らない効果」にも出す)
+function supportEffects(calc, sets, cfg) {
+  const mods = [], missed = new Set();
+  for (const { vals, own } of sets) for (const [stat, v] of vals) {
+    if (!v) continue;
+    const list = mapMods((own && own[stat]) || calc.map[stat], v);
+    if (!list || !list.length) { missed.add(stat); continue; }
+    for (const [mod, val] of list) {
+      const st = modState(mod, val, cfg);
+      if (st === "miss") missed.add(stat);
+      if (st !== "apply") continue;
+      const f = BigInt(mod.flags), mm = mod.name === "MinionModifier" ? minionMod(mod) : null;
+      mods.push({ name: mm ? "Minion." + mm.name : mod.name, type: mm ? mm.type : mod.type, value: val, f, k: BigInt(mod.keywordFlags), dot: (f & MF.Dot) !== 0n, stat });
+    }
+  }
+  return { mods, missed };
+}
+// 1つのスキルに付くサポートの効果をまとめる(両方のゲームで同じ)。list: [{ s: サポート, own: サポートが持つ値(コスト倍率など), sets }]。
+// missed: サポート → 数値に入らない効果の id、done: サポート → 全部が数値に入った効果の id
+function gatherEffects(calc, cfg, list) {
+  const mods = [], per = [], missed = new Map(), done = new Map();
+  for (const it of list) { const fx = supportEffects(calc, it.sets, cfg); mods.push(...it.own, ...fx.mods); per.push({ it, fx }); }
+  // 継続ダメージの行は、付けたサポートのダメージの効果が、印の無い物と、継続ダメージだけに効く物だけの時に出す。
+  // 印(アタック・スペル・範囲など)が付いたダメージの効果が継続ダメージにも効くかは、データでは決まらない(PoB はスキルごとにプログラムで決めている)。
+  // その効果がある時は、継続ダメージの行を出さず、継続ダメージだけに効く効果を「数値に入らない効果」にする
+  if (mods.some(m => m.dot) && mods.some(m => m.name === "Damage" && m.dot === false && (m.f !== 0n || m.k !== 0n))) {
+    for (const p of per) for (const m of p.fx.mods) if (m.dot) p.fx.missed.add(m.stat);
+    for (let i = mods.length - 1; i >= 0; i--) if (mods[i].dot) mods.splice(i, 1);
+  }
+  for (const { it, fx } of per) { missed.set(it.s, fx.missed); done.set(it.s, new Set(fx.mods.map(m => m.stat).filter(st => !fx.missed.has(st)))); }
+  return { mods, missed, done };
+}
+// トリガーで発動するスキルの種類(スキルの種類の表の Id)
+const TRIGGERED = "Triggered";
+// ダメージを与えないスキルの印(スキルの値の id。例: POE2 のクロスボウの弾を込めるスキル、POE1 のダッシュ)
+const NO_DAMAGE = "base_deal_no_damage";
+// このスキルの数値の計算に使う設定(スキルの印と、行を出せる効果)。pfOk: ダメージの行の書き方(「基本の N%」など)がある、r: スキルの元の値
+function calcCfg(part, ui, info, calc, game, attackRow, pfOk, r) {
+  const cfg = skillCfg(part.types), fmt = id => ui.costs.some(c => c.id === id && c.fmt);
+  cfg.typeName = calc.typeName; cfg.info = info;
+  cfg.crit = !!r.crit_chance;   // クリティカル率の行があるか
+  // スピードの行(アタックスピードかキャストタイム)があるか。トリガーで発動するアタックのスキル(スキルの種類の表の Triggered)は、使う時間が無いスキルなので、
+  // アタックスピードの値がデータに無ければ、行が無い(スピードの効果は「数値に入らない効果」になる。「基本の 100%」の行を作って出さない)
+  cfg.minion = part.types.has("CreatesMinion") || part.types.has("Minion") || part.minionTypes.size > 0;
+  // ダメージを与えないスキル(スキルの値に NO_DAMAGE の印がある物)には、ダメージの行が無い(ダメージの効果は「数値に入らない効果」になる)。
+  // ミニオンを出すスキルは、サポートのダメージの効果がミニオンのダメージに効くので、今までどおり行を出す
+  const noDamage = !!r.noDamage && !cfg.minion;
+  // ダメージを与えないアタックのスキル(例: POE2 のクロスボウの弾を込めるスキル)も、アタックスピードの値がデータに無ければ、行が無い
+  cfg.speed = cfg.attack ? !((part.types.has(TRIGGERED) || noDamage) && !r.attack_speed_multiplier) : r.cast_time != null;
+  cfg.life = new Set(fmt("Life") && fmt("LifePercent") ? [...LIFE_COST, ...LIFE_RESERVE[game]] : []);
+  cfg.dmg = new Set(pfOk && !noDamage ? [...info.dmg.keys()].filter(n => n !== "Damage") : []);
+  if (pfOk && !noDamage && (attackRow ? ui.byId.has(ATTACK_DAMAGE_ID) : info.dmg.has("Damage"))) cfg.dmg.add("Damage");
+  cfg.dot = !noDamage && ui.byId.has("PercentageOfBase") && !!info.dot;   // 継続ダメージの行は「基本の N%」で出す
+  return cfg;
+}
+// メインスキル自身の値から読む、行の元の値(PoB の全体の対応表にある物だけ): 持続時間の秒数と、数の行の元の数。条件・印が付いた物は使わない
+function skillBase(calc, info, valsList) {
+  const out = { duration: null, counts: {} }, countNames = new Set(info.fx.filter(d => d.form === "count" && d.names).flatMap(d => d.names));
+  for (const vals of valsList) for (const [stat, v] of vals) {
+    const list = v ? mapMods(calc.map[stat], v) : null;
+    for (const [mod, val] of list || []) {
+      if (typeof val !== "number" || !Number.isFinite(val) || mod.flags || mod.keywordFlags || mod.scalar !== undefined || Object.keys(mod).some(isDigits)) continue;
+      if (mod.name === "SkillData" && mod.type === "LIST" && mod.value && mod.value.key === "duration") out.duration = val;
+      else if (mod.type === "BASE" && countNames.has(mod.name)) out.counts[mod.name] = (out.counts[mod.name] || 0) + val;
+    }
+  }
+  return out;
+}
+// ダメージの倍率(PoB と同じ: 増加・減少は名前をまたいで足し算、より多い・より少ないは名前ごとに掛け算)
+const dmgMult = (mods, names) => (1 + sumOf(mods, "INC", ...names) / 100) * moreOf(mods, ...names);
+// 付けたサポートのダメージの倍率。main: 種類の無いダメージ、types: 種類ごと(その種類だけの効果がある時)、dot: 継続ダメージ(継続ダメージだけの効果がある時)
+function damageAfter(mods, cfg) {
+  const hit = mods.filter(m => !m.dot), out = { main: cfg.dmg.has("Damage") ? dmgMult(hit, ["Damage"]) : 1, types: {} };
+  for (const n of cfg.dmg) {
+    if (n === "Damage" || !hit.some(m => m.name === n)) continue;
+    out.types[n] = dmgMult(hit, ["Damage", n, ...(ELEMENTAL.has(n) ? ["ElementalDamage"] : [])]);
+  }
+  if (mods.some(m => m.dot)) out.dot = dmgMult(mods.filter(m => m.name === "Damage"), ["Damage"]);
+  return out;
+}
+// ダメージの行。o.generic: 「ダメージ」の行を出す(アタックダメージの行が無いスキル)、o.types: 種類ごとの行を出す(o.base: 元の値(%))、
+// o.dot: 継続ダメージの行を出す、o.pf: 書き方、o.rel: 「基本の N%」の書き方(継続ダメージの行は、スキルの値を掛けない倍率なので、どのスキルでもこの書き方)
+function damageRows(info, dmg, o) {
+  const rows = [], d = dmg || { main: 1, types: {} };
+  const add = (label, v, id, pf) => { const t = (pf || o.pf)(v); if (label && t) rows.push([label, t, id]); };
+  if (o.generic) add(info.dmg.get("Damage"), 100 * d.main, "dmg:Damage");
+  if (o.types) for (const [n, label] of info.dmg) if (n !== "Damage") add(label, o.base * (d.types[n] != null ? d.types[n] : 1), "dmg:" + n);
+  if (o.dot) add(info.dot, 100 * (d.dot != null ? d.dot : 1), "dmg:Dot", o.rel);
+  return rows;
+}
+// 付けたサポートが変える、ほかの数値(pct・sec: 倍率、count: 足す数)
+function effectsAfter(mods, info) {
+  const out = {};
+  for (const d of info.fx) {
+    const names = d.minion ? ["Minion." + d.minion] : d.names;
+    out[d.key] = d.form === "count" ? sumOf(mods, "BASE", ...names) : (1 + sumOf(mods, "INC", ...names) / 100) * moreOf(mods, ...names);
+  }
+  return out;
+}
+// ほかの数値の行(付ける前は、倍率 100%・足す数 0)
+function effectRows(ui, info, fx, base) {
+  const rows = [], sec = ui.byId.get("ItemDisplaySkillGemCastTimeValue");
+  for (const d of info.fx) {
+    const v = fx && fx[d.key] != null ? fx[d.key] : d.form === "count" ? 0 : 1;
+    let text;
+    if (d.form === "count") {
+      const b = base && !d.minion ? base.counts[d.names[0]] : null;
+      text = b != null ? num2((d.start || 0) + b + v) : (v < 0 ? "" : "+") + num2(v);
+    } else if (d.form === "sec" && sec && base && base.duration != null) text = fill(sec, num2(base.duration * v));
+    else text = num2(v * 100) + "%";
+    rows.push([d.label, text, "fx:" + d.key]);
+  }
+  return rows;
+}
+const costDiv = (ui, id) => { const c = ui.costs.find(x => x.id === id); return c ? c.div : 1; };
+// コスト(PoB と同じ順: サポートのコスト倍率 → 倍率を掛けずに足す値 → 増加・減少 → より多い・より少ない → 効率)。
+// 値は、コストの種類の表の割る数で割る前の値のまま計算する(毎秒のコストは毎分の値)。PoB は毎秒の値にしてから整数にするが、
+// それでは左の枠の値(例: 毎秒 48.68)と比べた時に、コストを変えないサポートでも値が変わるため。
+// 段1: 元の値(fb: コスト倍率を掛けて、倍率を掛けずに足す値を足した後。total: 最後に足す値)
+function costBase(id, raw, dv, mods, mult) {
+  const upfront = !/PerMinute$/.test(id);
+  let b = roundTo(raw, 2), total = 0;
+  if (upfront) { b += sumOf(mods, "BASE", id + "CostBase") * dv; total = sumOf(mods, "BASE", id + "Cost") * dv; }
+  return { fb: floorE(b * mult) + sumOf(mods, "BASE", id + "CostNoMult") * dv, total };
+}
+// 段2: 増加・減少 → より多い・より少ない → 効率 → 最後に足す値
+function costFinal(id, s, mods) {
+  const type = id.replace(/Percent|PerMinute/g, ""), upfront = !/PerMinute$/.test(id), percent = /Percent/.test(id);
+  let out = s.fb;
+  const step = (x, f) => Math.max(0, f < 1 ? ceilE(f * x) : floorE(f * x));
+  const generic = type !== "Soul";
+  const inc = generic ? sumOf(mods, "INC", type + "Cost", "Cost") : sumOf(mods, "INC", type + "Cost");
+  out = step(out, 1 + inc / 100);
+  out = step(out, moreOf(mods, type + "Cost"));
+  if (generic) out = step(out, moreOf(mods, "Cost"));
+  const eff = (1 + sumOf(mods, "INC", type + "CostEfficiency", "CostEfficiency") / 100) * moreOf(mods, type + "CostEfficiency", "CostEfficiency");
+  out = eff > 0 ? Math.max(0, out / eff) : out;
+  if (upfront && !percent) out = roundTo(out);
+  return Math.max(0, out + s.total);
+}
+// 全部のコスト(値は、表と同じ割る前の値)。サポートが新しい資源のコストを足す時は、その資源も入れる。
+// 「マナの代わりにライフをコストにする」効果(全部を変える効果と、割合で変える効果)は、マナのコストを、同じ値のままライフのコストに置き換える
+function costsAfter(costs, mods, ui) {
+  const mult = floorTo(moreOf(mods, "SupportManaMultiplier"), 4), st = {}, out = {};
+  const ids = new Set(Object.keys(costs).filter(id => typeof costs[id] === "number"));
+  for (const c of ui.costs) if (mods.some(m => m.type === "BASE" && (m.name === c.id + "Cost" || m.name === c.id + "CostBase" || m.name === c.id + "CostNoMult"))) ids.add(c.id);
+  for (const id of ids) st[id] = costBase(id, costs[id] || 0, costDiv(ui, id), mods, mult);
+  const all = hasFlag(mods, "CostLifeInsteadOfMana"), part = all ? 1 : Math.min(Math.max(sumOf(mods, "BASE", "HybridManaAndLifeCost_Life"), 0), 100) / 100;
+  if (part > 0) for (const id of [...ids].filter(x => /^Mana/.test(x))) {
+    const t = id.replace(/^Mana/, "Life"), a = st[t] || { fb: 0, total: 0 }, m = st[id], unit = costDiv(ui, t) / costDiv(ui, id);
+    st[t] = { fb: a.fb + roundTo(m.fb * part) * unit, total: a.total + roundTo(m.total * part) * unit };
+    if (part >= 1) delete st[id]; else m.keep = 1 - part;
+  }
+  for (const [id, s] of Object.entries(st)) {
+    const v = costFinal(id, s, mods);
+    out[id] = s.keep != null ? Math.max(0, floorE(s.keep * v)) : v;
+  }
+  return out;
+}
+// POE2 のスピリットのリザーブ(PoB と同じ: スキルとサポートの値の合計 × リザーブ倍率 → 増加 → より多い → 効率)。
+// 「スピリットの代わりにライフをリザーブする」効果がある時は、スピリットの値 × 効果の値を、ライフの割合(%)のリザーブにする
+function spiritAfter(base, mods) {
+  const rmult = floorTo(moreOf(mods, "ReservationMultiplier"), 4), per = sumOf(mods, "BASE", "LifeReservePercentPerSpirit");
+  let flat = (base || 0) + sumOf(mods, "BASE", "ExtraSpirit"), lifePct = 0;
+  if (per > 0) { lifePct = flat * per; flat = 0; }
+  const pool = (b, name, digits) => {
+    const more = moreOf(mods, name + "Reserved", "Reserved"), inc = sumOf(mods, "INC", name + "Reserved", "Reserved");
+    const eff = Math.max(sumOf(mods, "INC", name + "ReservationEfficiency", "ReservationEfficiency"), -100), em = moreOf(mods, name + "ReservationEfficiency", "ReservationEfficiency");
+    if (!(more > 0 && inc > -100 && b !== 0) || em <= 0 || eff <= -100) return 0;
+    return Math.max(roundTo(b * rmult * (100 + inc) / 100 * more / (1 + eff / 100) / em, digits), 0);
+  };
+  return { spirit: pool(flat, "Spirit", 0), lifePct: pool(lifePct, "Life", 2) };
+}
+// POE1 のマナ・ライフのリザーブ(PoB と同じ: コスト倍率 → 増加 → より多い(資源ごと → 全部)。段ごとに整数にする → 効率)。
+// リザーブの値の名前(RePoE)と、資源、割合かどうか、コストの種類の Id
+// (5つ目は、PoB のサポートのデータで、スキルのリザーブの値を指す名前)
+const POE1_RES = [["mana_flat", "Mana", false, "Mana", "manaReservationFlat"], ["mana_percent", "Mana", true, "ManaPercent", "manaReservationPercent"],
+  ["life_flat", "Life", false, "Life", "lifeReservationFlat"], ["life_percent", "Life", true, "LifePercent", "lifeReservationPercent"]];
+// リザーブを無くすサポート(例: エターナルブレッシングの「サポートされたスキルのリザーブがなくなる」)。どの効果がそれに当たるかは、
+// PoB のサポートのデータの baseMods(サポートが、効果の値によらずに持つ効果)から読む: スキルのリザーブの値を 0 にする効果。
+// 返す値: [リザーブの値の名前(RePoE), 効果] の一覧
+const pobList = x => Array.isArray(x) ? x : x && typeof x === "object" ? digitVals(x) : [];
+function poe1ZeroRes(pob) {
+  const out = [];
+  for (const m of pobList(pob && pob.baseMods)) {
+    const row = m && m.name === "SkillData" && m.type === "LIST" && m.value && m.value.value === 0 ? POE1_RES.find(x => x[4] === m.value.key) : null;
+    if (row) out.push([row[0], m]);
+  }
+  return out;
+}
+// サポート自身の対応表で、効果が空の値(PoB が、対応表ではなく baseMods で扱う値)の id
+const emptyStats = own => Object.keys(own || {}).filter(k => { const v = own[k]; return v && typeof v === "object" && !Object.keys(v).length; });
+// サポートを付けた時の、リザーブの元の値。pct: サポートがリザーブの割合を決める時(例: 祝福のサポート)の値。
+// 「マナの代わりにライフをリザーブする」効果がある時は、マナのリザーブを、同じ値のままライフのリザーブに置き換える
+function poe1ResSource(res, mods, pct, ui) {
+  const src = { ...res };
+  if (pct != null) src.mana_percent = pct;
+  if (hasFlag(mods, "BloodMagicReserved")) for (const [k, mana, life] of [["flat", "Mana", "Life"], ["percent", "ManaPercent", "LifePercent"]]) {
+    const v = (src["life_" + k] || 0) + (src["mana_" + k] || 0) * costDiv(ui, life) / costDiv(ui, mana);
+    delete src["mana_" + k];
+    if (v) src["life_" + k] = v;
+  }
+  return src;
+}
+// リザーブをコストに変える種類(スキルの種類の表の Id。サポートが足す。例: ディバインブレッシング)を持つスキルは、リザーブが無くなり、
+// 同じ値がコストになる(ゲームのサポートの説明「そのリザーブをコストに変換し」)
+const RES_TO_COST = "ReservationBecomesCost";
+function poe1ResAsCost(costs, src) {
+  const out = { ...costs };
+  for (const [key, , , id] of POE1_RES) if (src[key]) out[id] = (typeof out[id] === "number" ? out[id] : 0) + src[key];
+  return out;
+}
+function poe1ResAfter(src, mods, ui) {
+  const mult = floorTo(moreOf(mods, "SupportManaMultiplier"), 4), out = {};
+  for (const [key, pool, isPct, id] of POE1_RES) {
+    const raw = src[key];
+    if (!raw) continue;
+    const dv = costDiv(ui, id), b = raw / dv;
+    const inc = sumOf(mods, "INC", pool + "Reserved", "Reserved"), rMore = moreOf(mods, pool + "Reserved"), gMore = moreOf(mods, "Reserved");
+    const eff = Math.max(sumOf(mods, "INC", pool + "ReservationEfficiency", "ReservationEfficiency"), -100), em = moreOf(mods, pool + "ReservationEfficiency", "ReservationEfficiency");
+    let x = truncE((isPct ? b * 100 : b) * mult);
+    if (x) {
+      x += truncE(x * inc / 100); x += truncE(x * (rMore - 1)); x += truncE(x * (gMore - 1));
+      x = eff > -100 && em > 0 ? Math.max(roundTo(x / (1 + eff / 100) / em), 0) : 0;
+    }
+    out[key] = (isPct ? x / 100 : x) * dv;
+  }
+  return out;
+}
+// クリティカル率(値は 100 倍の整数。例: 900 = 9.00%)
+const critAfter = (c, mods) => Math.min(100, (c / 100 + sumOf(mods, "BASE", "CritChance")) * (1 + sumOf(mods, "INC", "CritChance") / 100) * moreOf(mods, "CritChance")) * 100;
+// クールダウン・使用回数・アタックスピード・キャストタイム・クリティカル率(両方のゲームで同じ)。時間はミリ秒。
+// POE2 のクリティカル率は、効果のまとまりごとの値なので、ここでは変えない(poe2Unit)
+function commonAfter(a, r, mods, o) {
+  const cdBase = (r.cooldown || 0) / 1000 + sumOf(mods, "BASE", "CooldownRecovery");
+  const cdMod = (1 + sumOf(mods, "INC", "CooldownRecovery") / 100) * moreOf(mods, "CooldownRecovery");
+  if (cdBase > 0 && cdMod > 0) a.cooldown = cdBase / cdMod * 1000;
+  const addUses = sumOf(mods, "BASE", "AdditionalCooldownUses");
+  if (o.storedUses != null || addUses) a.stored_uses = (o.storedUses != null ? o.storedUses : r.stored_uses || 1) + addUses;
+  const speed = (1 + sumOf(mods, "INC", "Speed") / 100) * moreOf(mods, "Speed");
+  if (o.attack) a.attack_speed_multiplier = (100 + (r.attack_speed_multiplier || 0)) * speed - 100;
+  else if (r.cast_time != null && speed > 0) a.cast_time = Math.max(0, r.cast_time / 1000 + sumOf(mods, "BASE", "Speed")) / speed * 1000;
+  if (r.crit_chance) a.crit_chance = critAfter(r.crit_chance, mods);
+}
+// 2つの順に並んだ一覧を、順を保って1つにする(後の一覧の順を元にし、前の一覧にだけある物は、前の一覧で前にある物の後ろに入れる)
+function mergeIds(a, b) {
+  const out = [...b];
+  a.forEach((id, i) => {
+    if (out.includes(id)) return;
+    const prev = a.slice(0, i).reverse().find(x => out.includes(x));
+    out.splice(prev === undefined ? 0 : out.indexOf(prev) + 1, 0, id);
+  });
+  return out;
+}
+// ---- スキルごとの数値(2026-12-09 ユーザー「進めて」) ----
+// 数値は、左の枠と同じ区切りで、ジェムが持つ全部のスキルと効果のまとまりの分を出す。それぞれのスキルの数値は、そのスキルに付けられるサポートだけで変える
+// (1つのジェムが2つ以上のスキルを持つ時、サポートは、付けられるスキルにだけ効く)。
+// 1つのスキルの数値の行 [名前, 前, 後, 見出し]。after が無い時(サポートを付けていない時・このスキルに付くサポートが無い時・計算のデータが無い時)は、
+// 今の値だけ(前と後が同じ)。rowsOf(値, opt) は、左の枠の数値の欄と同じ作りで、行 [名前, 値, Id, 見出し] を作る
+// (opt.speed: 比べる時。サポートが変える行も作る)。見出しは、2つ目以降のスキルの名前と、効果のまとまりの名前
+function unitRows(rowsOf, r, after) {
+  const now = rowsOf(r, {}).filter(x => x[0] && x[2] && x[2] !== "ItemRequirementsLabel");
+  if (!after) return now.map(x => [x[0], x[1], x[1], x[3] || ""]);
+  const before = rowsOf(r, { speed: true }), aft = rowsOf(after, { speed: true }), shown = new Set(now.map(x => x[2]));
+  const find = (list, id) => list.find(x => x[2] === id);
+  const rows = [];
+  for (const id of mergeIds(before.map(x => x[2]), aft.map(x => x[2]))) {
+    if (!id || id === "ItemRequirementsLabel") continue;
+    const x = find(before, id), y = find(aft, id), a = x ? x[1] : NONE_VALUE, b = y ? y[1] : NONE_VALUE;
+    if (a === b && !shown.has(id)) continue;   // サポートが変えない行(例: アタックスピードが基本の 100% のまま)
+    rows.push([(y || x)[0], a, b, (y || x)[3] || ""]);
+  }
+  return rows;
+}
+// 見出しの区切り(2つ目以降のスキルの名前: 効果のまとまりの名前)
+const TAG_SEP = ": ";
+// どの効果の id にも当てはまる物(どのスキルにも付かなかったサポートの、全部の効果の文を出す時)
+const ALL_IDS = { has: () => true };
+// 使用回数を決めるサポートの値(付いたサポートのうち、後に付けた物)。無い時は null
+const storedOf = on => on.reduce((x, it) => it.stored != null ? it.stored : x, null);
+// ジェムが持つ全部のスキルの数値をまとめる。units: スキルごとの結果 { rows, on: そのスキルに付いたサポート, missed: サポート → 数値に入らない効果の id,
+// done: サポート → 全部が数値に入った効果の id }、items: 付けたサポート(付けていない時・計算のデータが無い時は null)。
+// サポートごとの「数値に入らない効果」の文: そのサポートが付いたスキルのどれかで数値に入らなかった効果のうち、ほかのスキルでも数値に入らなかった物
+// (どれかのスキルで全部が数値に入った効果は、上の数値で見えるので出さない)。どのスキルにも付かなかったサポートは、全部の効果
+function unitsResult(units, items) {
+  const rows = units.flatMap(u => u.rows), ast = items ? new Map() : null;
+  for (const it of items || []) {
+    const on = units.filter(u => u.on.includes(it)), all = (u, key) => [...(u[key].get(it.s) || [])];
+    const done = new Set(on.flatMap(u => all(u, "done"))), ids = new Set(on.flatMap(u => all(u, "missed")).filter(id => !done.has(id)));
+    const lines = !on.length ? it.lines(ALL_IDS) : ids.size ? it.lines(ids) : [];
+    if (lines.length) ast.set(it.s, lines);
+  }
+  return { rows, ast };
+}
+// POE2 のメインスキルが持つスキル(左の枠の区切りと同じ決め方): 1つ目のスキルと、名前を見出しにして出す2つ目以降のスキル。
+// ge: スキルの内部の名前、tag: 見出し、first: 1つ目のスキルか(キャストタイムは、1つ目のスキルにだけ出す)、canSup: ゲームでサポートを付けられるスキルか
+function poe2Units(m, dt) {
+  const { lv, cap } = poe2Level(m, dt), blocked = m.noSupGe || [];
+  const out = [{ ge: m.ge, def: m.def, lv, tag: "", first: true }];
+  for (const [ge, d] of m.more || []) if (d.active_skill) out.push({ ge, def: d, lv: poe2PartLevel(d, lv, cap), tag: poe2Heading(dt, d), first: false });
+  for (const u of out) u.canSup = !blocked.includes(u.ge);
+  return out;
+}
+// POE2: 付けたサポートが持つ値(コスト倍率・スピリット・クールダウン・使用回数は RePoE、リザーブ倍率は PoB だけにある)と、効果の値。
+// lines(id の集まり): その id の効果の文(DB の numbers.supLines)
+function poe2SupportItem(s, calc, dt) {
+  const sd = s.def;
+  if (!sd) return null;
+  const slv = poe2Level(s, dt).lv, x = levelValues(sd, slv), pob = calc.skills[s.ge], l0 = pob && Array.isArray(pob.levels) ? pob.levels[0] || {} : {}, own = [];
+  const cm = x.get("cost_multiplier"), sp = x.dict("reservations").spirit, cd = x.get("cooldown"), su = x.get("stored_uses");
+  if (cm != null && cm !== 100) own.push({ name: "SupportManaMultiplier", type: "MORE", value: cm - 100 });
+  if (l0.reservationMultiplier) own.push({ name: "ReservationMultiplier", type: "MORE", value: l0.reservationMultiplier });
+  if (sp) own.push({ name: "ExtraSpirit", type: "BASE", value: sp });
+  if (cd) own.push({ name: "CooldownRecovery", type: "BASE", value: cd / 1000 });
+  return { s, own, stored: su != null ? su : null,
+    sets: (sd.stat_sets || []).map((ss, i) => ({ vals: statSetValues(ss, slv), own: pob && Array.isArray(pob.statSets) && pob.statSets[i] ? pob.statSets[i].statMap : null })),
+    lines: ids => dt.lines(s.id, ids) };
+}
+// POE2 の1つのスキルの数値: スキルの数値(リザーブ・コスト・クールダウン・アタックスピードかキャストタイム)と、
+// 効果のまとまりごとのクリティカルヒット率・アタックダメージ(まとまりが2つ以上ある時は、まとまりの名前を見出しにする)
+function poe2Unit(u, ui, dt, sups, items, calc, info) {
+  const def = u.def, lv = u.lv, v = levelValues(def, lv), as = def.active_skill || {}, shown = shownSets(def);
+  const sets = shown.map(ss => {
+    const sv = levelValues(ss, lv);
+    return { label: shown.length > 1 ? setLabel(dt, ss.label) : "", crit_chance: setCrit(def, ss, lv), damage_multiplier: sv.get("damage_multiplier") };
+  });
+  const r = { costs: v.dict("costs"), spirit: v.dict("reservations").spirit || 0, cooldown: v.get("cooldown"), stored_uses: v.get("stored_uses"),
+    attack_speed_multiplier: v.get("attack_speed_multiplier"), cast_time: u.first ? def.cast_time : undefined, sets };
+  // アタックダメージの行があるスキル(アタックダメージの値を持つまとまりがあるスキル)は、ダメージの効果をその行に掛ける(書き方も、その行と同じ「N%」)。
+  // アタックダメージの値が無いスキル(スペル、弾を込めるスキル、バフのスキルなど)は「ダメージ」の行に「基本の N%」で出す
+  const attackRow = sets.some(s => s.damage_multiplier), critRow = sets.some(s => s.crit_chance);
+  const ofBase = ui.byId.get("PercentageOfBase"), rel = x => ofBase ? fill(ofBase, num2(x)) : "", pf = attackRow ? x => num2(x) + "%" : rel;
+  // 持続時間の秒数と、数の行の元の数は、1つ目のまとまりの値から読む
+  const base = info ? skillBase(calc, info, shown[0] ? [statSetValues(shown[0], lv)] : []) : null;
+  // まとまりの行の見出し: 2つ目以降のスキルの名前と、まとまりの名前(同じ名前の時は1つだけ)
+  const tagOf = label => label && label !== u.tag ? [u.tag, label].filter(Boolean).join(TAG_SEP) : u.tag;
+  const rowsOf = (x, opt) => {
+    const cmp = !!opt.speed && !!info, rows = [];
+    const put = (list, tag, key = "") => { for (const [k, t, id] of list) rows.push([k, t, id ? id + key : id, tag]); };
+    put(poe2Props(ui, { active_skill: def.active_skill, cast_time: x.cast_time, static: { costs: x.costs, reservations: x.spirit ? { spirit: x.spirit } : {},
+      cooldown: x.cooldown, stored_uses: x.stored_uses, attack_speed_multiplier: x.attack_speed_multiplier } }, null,
+      { castTime: true, ...opt, reserveMore: x.lifeRes ? costText(ui, { LifePercent: x.lifeRes * costDiv(ui, "LifePercent") }) : "" }), u.tag);
+    // まとまりごとの行。種類ごとのダメージの行(物理だけ・火だけの効果がある時)は、アタックダメージの値を持つまとまりごとに出す
+    x.sets.forEach((s, i) => {
+      const dm = sets[i].damage_multiplier;
+      put([...poe2SetProps(ui, { static: { crit_chance: s.crit_chance, damage_multiplier: s.damage_multiplier } }, null, { attackDamage: cmp && !!dm }),
+        ...(cmp && dm ? damageRows(info, x.dmg, { types: true, base: dm, pf }) : [])], tagOf(s.label), "@" + i);
+    });
+    if (cmp) put([...damageRows(info, x.dmg, { generic: !attackRow, types: !attackRow, dot: true, base: 100, pf, rel }), ...effectRows(ui, info, x.fx, base)], u.tag);
+    return rows;
+  };
+  const still = on => ({ rows: unitRows(rowsOf, r, null), on, missed: new Map(), done: new Map() });
+  if (!info || !items || !u.canSup) return still([]);
+  // このスキルに付けられるサポート: サポートが足す種類を入れた後の種類で判定する
+  const part = partsWith({ types: new Set(as.types || []), minionTypes: new Set(as.minion_types || []) }, sups)[0];
+  const on = items.filter(it => fitsPart(it.s, part));
+  if (!on.length) return still(on);
+  // ダメージを与えないスキル: 全部の効果のまとまりに、ダメージを与えない印がある物
+  const all = def.stat_sets || [], noDamage = all.length > 0 && all.every(ss => statSetValues(ss, lv).get(NO_DAMAGE));
+  const cfg = calcCfg(part, ui, info, calc, "poe2", attackRow, attackRow || !!ofBase,
+    { crit_chance: critRow, cast_time: r.cast_time, attack_speed_multiplier: r.attack_speed_multiplier, noDamage });
+  const { mods, missed, done } = gatherEffects(calc, cfg, on), sp = spiritAfter(r.spirit, mods), dmg = damageAfter(mods, cfg);
+  const a = { ...r, costs: costsAfter(r.costs, mods, ui), spirit: sp.spirit, lifeRes: sp.lifePct, dmg, fx: effectsAfter(mods, info),
+    sets: sets.map(s => ({ ...s, crit_chance: s.crit_chance ? critAfter(s.crit_chance, mods) : s.crit_chance,
+      damage_multiplier: s.damage_multiplier ? s.damage_multiplier * dmg.main : s.damage_multiplier })) };
+  commonAfter(a, r, mods, { attack: cfg.attack, storedUses: storedOf(on) });
+  return { rows: unitRows(rowsOf, r, a), on, missed, done };
+}
+// POE2 のメインスキルの数値(ジェムが持つ全部のスキルの分)
+function poe2Numbers(m, sups, calc, dt) {
+  const ui = dt.ui;
+  if (!m.def || !ui) return null;
+  const ready = !!sups.length && !!calc && !calc.error, info = ready ? rowInfo(ui, calc) : null;
+  const items = ready ? sups.map(s => poe2SupportItem(s, calc, dt)).filter(Boolean) : null;
+  return unitsResult(poe2Units(m, dt).map(u => poe2Unit(u, ui, dt, sups, items, calc, info)), items);
+}
+// POE1: 付けたサポートが持つ値(コスト倍率(リザーブにも掛かる)、使用回数、リザーブの割合。PoB と同じく、POE1 ではサポートのクールダウンは足さない)と、効果の値。
+// pct: サポートがリザーブの割合を決める時(例: 祝福のサポート)の値
+function poe1SupportItem(s, calc, d) {
+  const sg = d.gemOf(s);
+  if (!sg) return null;
+  const slv = poe1Level(sg, null, s.max), x = levelValues(sg, slv), pob = calc.skills[sg._ge], own = [];
+  const cm = x.get("cost_multiplier"), su = x.get("stored_uses"), sres = x.dict("reservations");
+  if (cm != null && cm !== 100) own.push({ name: "SupportManaMultiplier", type: "MORE", value: cm - 100 });
+  // zeroRes: リザーブを無くす効果、baseOnly: baseMods が、リザーブを無くす効果だけか、empty: 対応表で効果が空の値
+  const zeroRes = poe1ZeroRes(pob);
+  return { s, own, stored: su != null ? su : null, pct: sres.mana_percent != null ? sres.mana_percent : null,
+    zeroRes, baseOnly: zeroRes.length > 0 && pobList(pob.baseMods).length === zeroRes.length, empty: emptyStats(pob && pob.statMap),
+    sets: [{ vals: statSetValues(sg, slv), own: pob ? pob.statMap : null }], lines: ids => d.lines(s.id, ids) };
+}
+// POE1 の1つのスキルの数値
+function poe1Unit(u, ui, sups, items, calc, info) {
+  const { g, lv } = u, tagged = list => list.map(x => [x[0], x[1], x[2], u.tag]);
+  // 2つ目がサポートの効果のジェム(例: スペルスリンガー)は、その効果の数値をそのまま出す(付けたサポートでは変わらない)
+  if (g.is_support) return { rows: unitRows(() => tagged(poe1Props(ui, g, lv)), null, null), on: [], missed: new Map(), done: new Map() };
+  const v = levelValues(g, lv), as = g.active_skill || {}, types = as.types || [];
+  const r = { costs: v.dict("costs"), res: v.dict("reservations"), cooldown: v.get("cooldown"), stored_uses: v.get("stored_uses"), vaal: v.get("vaal"),
+    attack_speed_multiplier: v.get("attack_speed_multiplier"), damage_multiplier: v.get("damage_multiplier"), crit_chance: v.get("crit_chance"),
+    damage_effectiveness: v.get("damage_effectiveness"), cast_time: g.cast_time };
+  // アタックのスキルは、ダメージの効果をアタックダメージの行に掛ける。ほかのスキルは「ダメージ」の行(どちらも「基本の N%」)
+  const attackRow = types.includes("Attack"), basePct = attackRow ? 100 + (r.damage_multiplier || 0) / 100 : 100;
+  const ofBase = ui.byId.get("PercentageOfBase"), pf = x => ofBase ? fill(ofBase, num2(x)) : "";
+  const base = info ? skillBase(calc, info, [statSetValues(g, lv)]) : null;
+  const rowsOf = (x, opt) => tagged([
+    ...poe1Props(ui, { is_support: false, cast_time: x.cast_time, active_skill: { types }, static: { costs: x.costs, reservations: x.res,
+      cooldown: x.cooldown, stored_uses: x.stored_uses, vaal: x.vaal, attack_speed_multiplier: x.attack_speed_multiplier, damage_multiplier: x.damage_multiplier,
+      crit_chance: x.crit_chance, damage_effectiveness: x.damage_effectiveness } }, null, opt),
+    ...(opt.speed && info ? [...damageRows(info, x.dmg, { generic: !attackRow, types: true, dot: true, base: basePct, pf, rel: pf }), ...effectRows(ui, info, x.fx, base)] : [])]);
+  const still = on => ({ rows: unitRows(rowsOf, r, null), on, missed: new Map(), done: new Map() });
+  if (!info || !items || !u.ok) return still([]);
+  // このスキルに付けられるサポート: サポートが足す種類を入れた後の種類で判定する
+  const part = partsWith({ types: new Set(types), minionTypes: new Set(as.minion_types || []) }, sups)[0];
+  const on = items.filter(it => fitsPart(it.s, part));
+  if (!on.length) return still(on);
+  const cfg = calcCfg(part, ui, info, calc, "poe1", attackRow, !!ofBase, { ...r, noDamage: !!statSetValues(g, lv).get(NO_DAMAGE) });
+  const { mods, missed, done } = gatherEffects(calc, cfg, on);
+  const src = poe1ResSource(r.res, mods, on.reduce((x, it) => it.pct != null ? it.pct : x, null), ui), toCost = part.types.has(RES_TO_COST);
+  // リザーブを無くすサポート: スキルの種類の条件が当てはまる時は、その種類のリザーブを無くす。印が付いた効果・条件が決まらない効果は、数値に入れない
+  for (const it of on) {
+    if (!it.zeroRes.length) continue;
+    const st = it.zeroRes.map(([, m]) => m.flags || m.keywordFlags ? null : typeConds(m, cfg));
+    if (st.includes(null)) continue;
+    it.zeroRes.forEach(([key], i) => { if (st[i]) delete src[key]; });
+    // このサポートの baseMods がリザーブを無くす効果だけで、対応表で効果が空の値(PoB が、対応表ではなく baseMods で扱う値)のうち、
+    // このサポートが持つ物が 1 つだけの時は、その値(「リザーブがなくなる」の値)を、数値に入った効果にする
+    // (スキルの種類の条件が当てはまらない時は、このスキルに効かない効果)。2 つ以上ある時は、どれがその値かがデータで決まらないので、そのままにする
+    const ms = missed.get(it.s), held = it.empty.filter(stat => ms.has(stat));
+    if (it.baseOnly && held.length === 1) { ms.delete(held[0]); if (st.every(Boolean)) done.get(it.s).add(held[0]); }
+  }
+  const a = { ...r, costs: costsAfter(toCost ? poe1ResAsCost(r.costs, src) : r.costs, mods, ui), res: toCost ? {} : poe1ResAfter(src, mods, ui),
+    dmg: damageAfter(mods, cfg), fx: effectsAfter(mods, info) };
+  commonAfter(a, r, mods, { attack: cfg.attack, storedUses: storedOf(on) });
+  if (attackRow) a.damage_multiplier = (basePct * a.dmg.main - 100) * 100;
+  return { rows: unitRows(rowsOf, r, a), on, missed, done };
+}
+// POE1 のメインスキルの数値(ジェムが持つ全部のスキルの分)
+function poe1Numbers(m, sups, calc, d) {
+  const ui = d.ui;
+  if (!ui) return null;
+  const units = d.calcUnits(m);
+  // ジェムでないスキル(アセンダンシーのスキル)は、ゲームではサポートを付けられないので、左の枠の数値の欄の値だけ
+  if (!units) {
+    const fx = d.effects(m);
+    return { rows: ((fx && fx.blocks) || []).flatMap((b, i) => b.props.filter(x => x[0] && x[2] && x[2] !== "ItemRequirementsLabel").map(x => [x[0], x[1], x[1], (i && b.heading) || ""])), ast: null };
+  }
+  const ready = !!sups.length && !!calc && !calc.error, info = ready ? rowInfo(ui, calc) : null;
+  const items = ready ? sups.map(s => poe1SupportItem(s, calc, d)).filter(Boolean) : null;
+  return unitsResult(units.map(u => poe1Unit(u, ui, sups, items, calc, info)), items);
+}
+// 今のメインスキルと付けたサポートの数値(フィルターの段の数値と、付けたサポートの「＊」で同じ物を使う)
+function currentNumbers() {
+  const m = state.main, c = cache[state.game], det = c && c.details;
+  if (!m || !det || det.error || !det.numbers) return null;
+  try { return det.numbers(m, m.noSupport || m.cannotSupport ? [] : state.sups, c.calc || null); }
+  catch (e) { return { rows: [], ast: null, error: e.message || String(e) }; }
+}
+// 「前 → 後」で、変わった数だけを強調する(例: 「12 → 16 マナ」)。2か所以上が変わった時は、後の値の全部を強調する。
+// 数の前の符号(例: 「+0 → +2」)は、前と後の両方の数に付けて出す
+function arrowParts(a, b) {
+  const ta = a.match(/\d+(?:\.\d+)?|[^\d]+/g) || [], tb = b.match(/\d+(?:\.\d+)?|[^\d]+/g) || [];
+  const isNum = t => /^\d/.test(t);
+  let i = 0;
+  while (i < ta.length && i < tb.length && ta[i] === tb[i] && !isNum(ta[i])) i++;
+  let j = 0;
+  while (j < ta.length - i && j < tb.length - i && ta[ta.length - 1 - j] === tb[tb.length - 1 - j] && !isNum(ta[ta.length - 1 - j])) j++;
+  const ma = ta.slice(i, ta.length - j), mb = tb.slice(i, tb.length - j);
+  if (ma.length !== 1 || mb.length !== 1 || !isNum(ma[0]) || !isNum(mb[0])) return ["", a, b, ""];
+  const pre = ta.slice(0, i).join(""), sign = /[+\-]$/.test(pre) ? pre.slice(-1) : "";
+  return [sign ? pre.slice(0, -1) : pre, sign + ma[0], sign + mb[0], ta.slice(ta.length - j).join("")];
+}
+// フィルターの段の数値。上から、数値(スキル・効果のまとまりごと。2つ目以降のスキルと、まとまりには見出しを付ける)、知らせ、
+// 付けたサポートの「数値に入らない効果」の文(サポートごと)。中身が多い時は、枠の中でスクロールする(下の一覧を隠さない)。
+// 同じメインスキルのまま書き直す時は、スクロールの位置を残す
+function renderNumbers() {
+  const box = $("numbers");
+  if (!box) return;
+  const m = state.main, c = cache[state.game], top = m && box._main === m ? box.scrollTop : 0;
+  box.innerHTML = ""; box._main = m;
+  if (!m || !c) return;
+  const res = currentNumbers();
+  if (!res) return;
+  const span = (cls, text) => { const e = document.createElement("span"); e.className = cls; e.textContent = text; return e; };
+  for (const [k, a, b, tag] of res.rows) {
+    const cell = div("num");
+    if (tag) cell.appendChild(span("g", tag));
+    cell.appendChild(span("k", k));
+    if (a === b) cell.appendChild(document.createTextNode(a));
+    else {
+      const [pre, x, y, post] = arrowParts(a, b);
+      cell.append(document.createTextNode(pre + x + " → "), span("chg", y), document.createTextNode(post));
+    }
+    box.appendChild(cell);
+  }
+  const notes = [];
+  if (res.error) notes.push(fill(CALC_FAIL, res.error));
+  if (state.sups.length && !m.cannotSupport) {
+    if (m.noSupport) notes.push(NO_SUPPORT_NUM_NOTE);
+    else if (c.calc && c.calc.error) notes.push(fill(CALC_ERROR, c.calc.error));
+    else if (c.calc && c.calc.warn) notes.push(c.calc.warn);
+  }
+  for (const n of notes) box.appendChild(div("num note", n));
+  // 数値に入らない効果の文(付けた順)
+  const withAst = res.ast ? state.sups.filter(s => res.ast.get(s)) : [];
+  if (withAst.length) {
+    const fx = div("num fx");
+    fx.appendChild(div("fh", AST_NUM_HEAD));
+    for (const s of withAst) {
+      const row = div("fr"), text = div("ft");
+      for (const t of res.ast.get(s)) text.appendChild(div("", t));
+      row.append(div("fn", nameOf(s)), text);
+      fx.appendChild(row);
+    }
+    box.appendChild(fx);
+  }
+  box.scrollTop = top;
+}
+
+function div(cls, text) { const e = document.createElement("div"); e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+// 左の枠とマウスを乗せた時の表示で、同じ中身を作る。afterTags: タグの下に足す物(左の枠の「付けたサポート」)
+function fillDetail(box, s, headExtra, afterTags) {
+  const head = div("d-head"); head.appendChild(div("d-name", nameOf(s)));
+  if (headExtra) head.appendChild(headExtra);
+  box.appendChild(head);
+  if (s.ja && s.ja !== s.en) box.appendChild(div("d-en", s.en));
+  const ex = extra(s); if (ex) box.appendChild(div("d-extra", ex));
+  const tags = visibleTags(s).map(t => state.data.tagName(t));
+  if (tags.length) box.appendChild(div("d-tags", tags.join("・")));
+  // 詳細の中身は DB の details(説明の文・数値の欄・効果の文・装備条件)
+  const det = cache[state.game] && cache[state.game].details;
+  const fx = det ? det.effects(s) : null;
+  // 装備条件(使い始められる条件)は、「レベル N の値」の数値と分けて、タグの下に出す
+  if (fx && fx.req && fx.req.length) box.appendChild(propsTable(fx.req));
+  if (afterTags) afterTags(box);
+  const text = s.desc || s.sup || (det ? det.text(s) : "");
+  // 効果の中身が無い時は、説明の文と知らせだけを出す
+  const textOnly = note => { if (text) box.appendChild(div("d-text", text)); if (note) box.appendChild(div("d-wait", note)); };
+  if (!det) { textOnly(""); return; }
+  if (fx && fx.error) { textOnly("効果の数値を読み込めませんでした(" + fx.error + ")"); return; }
+  const blocks = (fx && fx.blocks) || [];
+  if (!blocks.length) textOnly("");
+  // 1つ目: レベル・数値の欄・説明の文・効果。2つ目以降のスキル: 名前・数値の欄・説明の文・効果
+  let lineCount = 0;
+  blocks.forEach((b, i) => {
+    if (i) box.appendChild(div("d-part", b.heading || ""));
+    else if (fx.level) box.appendChild(div("d-sub", "レベル " + fx.level + " の値"));
+    if (b.props.length) box.appendChild(propsTable(b.props));
+    const desc = b.desc !== undefined ? b.desc : i ? "" : text;
+    if (desc) box.appendChild(div("d-text", desc));
+    for (const sec of b.sections) {
+      if (!sec.lines.length && !sec.props.length) continue;
+      if (sec.label) box.appendChild(div("d-label", sec.label));
+      if (sec.props.length) box.appendChild(propsTable(sec.props));
+      if (!sec.lines.length) continue;
+      const ul = document.createElement("ul"); ul.className = "d-stats";
+      for (const t of sec.lines) { const li = document.createElement("li"); li.textContent = t; ul.appendChild(li); }
+      box.appendChild(ul);
+      lineCount += sec.lines.length;
+    }
+  });
+  if (!lineCount && det.fxError) box.appendChild(div("d-wait", "効果の数値を読み込めませんでした(" + det.fxError + ")"));
+  const warn = det.warn && det.warn();
+  if (warn) box.appendChild(div("d-wait", warn));
+}
+// 数値の欄: 左に名前、右に値。名前の無い行(例: 「1回分保持可能」)は、横いっぱいに出す
+function propsTable(rows) {
+  const t = div("d-props");
+  for (const [k, v] of rows) {
+    if (k === null) t.appendChild(div("w", v));
+    else t.append(div("k", k), div("v", v));
+  }
+  return t;
+}
+
+// ---- マウスを乗せた時の詳細と、右クリックで固定した詳細 ----
+// 列の行は、スキル・サポートの詳細。付けられないサポートの行(灰色)は、一番上に理由を出す。
+// 左の枠の「付けたサポート」の行は、行の _build で作る(数値に入らない効果の文と、サポートの詳細)。
+// 右クリックした時は、ブラウザのいつものメニュー(コピーなど)を出したまま、同じ詳細を同じ場所に固定して出す。中の文字を選んでコピーできる
+// (2026-12-10 ユーザー「標準の右クリックメニューと、マウスオーバーした時に表示される窓の固定表示をして欲しい。…それをコピペしたいんだよ。」)
+let tipTimer = 0, tipFor = null, tipAnchor = null, tipScroll = 0;
+function tipEnter(li, s) { clearTimeout(tipTimer); tipTimer = setTimeout(() => showTip(li, s), 250); }
+function hideTip() { clearTimeout(tipTimer); tipFor = null; tipAnchor = null; $("tip").hidden = true; }
+// 中身が変わった時(サポートを付け外しした時)に、表示している物を作り直す。
+// 行が作り直された時は、同じ物の新しい行に付け直す(無くなった時は消す)
+function refreshTip() {
+  if (!tipFor || !tipAnchor) return;
+  let li = tipAnchor;
+  if (!li.isConnected) li = [...document.querySelectorAll(li.classList.contains("d-sup") ? "#mainBody .d-sup" : "#board li")].find(e => e._item === tipFor);
+  if (li) showTip(li, tipFor); else hideTip();
+}
+function showTip(li, s) {
+  const tip = $("tip"); tipFor = s; tipAnchor = li; tipScroll = $("mainBody").scrollTop;
+  buildTip(tip, li, s);
+  placeTip(tip, li, tip);
+}
+// 詳細の中身(マウスを乗せた時と、右クリックで固定した時で同じ)
+function buildTip(box, li, s) {
+  box.innerHTML = "";
+  if (li._build) li._build(box);
+  else { if (li._reason) box.appendChild(div("d-note top", li._reason)); fillDetail(box, s); }
+}
+// box: 詳細の枠、el: 画面に置く物(マウスを乗せた時は枠そのもの、固定した時は「×」を含む外側)
+function placeTip(box, li, el) {
+  el.style.left = "0px"; el.style.top = "0px"; box.style.fontSize = ""; box.classList.remove("two"); el.hidden = false;
+  // 画面の高さに入らない時だけ、文字を小さくする。一番小さくしても入らない時だけ、2列に分けて元の文字の大きさに戻す
+  // (2列でも入らない時は、また小さくする。2列の時は、入らない分が横の3列目に出るので、横の幅でも確かめる)
+  const fitsH = () => box.scrollHeight <= box.clientHeight, fits2 = () => fitsH() && box.scrollWidth <= box.clientWidth;
+  for (const fs of [13, 12, 11, 10]) { if (fitsH()) break; box.style.fontSize = fs + "px"; }
+  if (!fitsH()) {
+    box.classList.add("two"); box.style.fontSize = "";
+    for (const fs of [13, 12, 11, 10]) { if (fits2()) break; box.style.fontSize = fs + "px"; }
+  }
+  // 行の右に出す。右に入らない時は左。上下は画面の中に収める
+  const r = li.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, W = window.innerWidth, H = window.innerHeight, m = 8;
+  let x = r.right + m;
+  if (x + w > W - m) x = r.left - m - w;
+  if (x < m) x = Math.max(m, W - m - w);
+  let y = r.top;
+  if (y + h > H - m) y = H - m - h;
+  if (y < m) y = m;
+  el.style.left = x + "px"; el.style.top = y + "px";
+}
+// 右クリック(行): ブラウザのいつものメニューは止めない。詳細を固定して出す(ほかの行を右クリックすると、その行の詳細に変わる)
+let pinAnchor = null, pinRect = null, pinItem = null, pinUndo = null;
+function pinTip(li, s) {
+  hideTip();
+  pinAnchor = li; pinRect = li.getBoundingClientRect(); pinItem = s; pinUndo = null;
+  const body = $("pinBody");
+  buildTip(body, li, s);
+  // 名前の右の DB ボタン: この行のスキル・サポートのページを、新しいタブで開く(2026-12-10 ユーザーが選んだ案「固定した詳細の DB」)
+  const head = body.querySelector(".d-head");
+  if (head) { const a = dbButton(document.createElement("a")); setDbButton(a, s); head.appendChild(a); }
+  placeTip(body, li, $("pin"));
+}
+// 固定した詳細を閉じる: 「×」・Esc キー(入力欄で入力している時を除く)・ゲームの切り替え・フィルターリセット
+function hidePin() { $("pin").hidden = true; $("pinBody").innerHTML = ""; pinAnchor = null; pinRect = null; pinItem = null; pinUndo = null; }
+// ほかの項目を左クリックで選んだ時(メインスキルを変える時・サポートを付け外しする時)も閉じる。固定した物と同じ物の行では閉じない
+// (2026-12-10 ユーザー「右クリックして出した窓。ほかの項目を左クリックで選択したら消して欲しい。」)。
+// サポートの行のダブルクリック(単語を選ぶ操作)で、1回目のクリックの付け外しを元に戻した時に、元に戻せるように、中身を残して隠す
+function closePinOnSelect(s) {
+  if ($("pin").hidden || s === pinItem) return;
+  pinUndo = { at: performance.now(), anchor: pinAnchor, rect: pinRect, item: pinItem };
+  $("pin").hidden = true; pinAnchor = null; pinRect = null; pinItem = null;
+}
+function restorePin() {
+  const u = pinUndo; pinUndo = null;
+  if (!u || performance.now() - u.at >= 1500 || !$("pin").hidden || pinAnchor) return;
+  pinAnchor = u.anchor; pinRect = u.rect; pinItem = u.item; $("pin").hidden = false;
+}
+// 画面の大きさを変えた時は、固定した詳細を閉じずに、画面の中に置き直す(行が作り直されて無い時は、固定した時の行の場所を使う)
+window.addEventListener("resize", () => {
+  if ($("pin").hidden || !pinAnchor) return;
+  const r = pinRect;
+  placeTip($("pinBody"), pinAnchor.isConnected ? pinAnchor : { getBoundingClientRect: () => r }, $("pin"));
+});
+$("pinClose").textContent = "×"; $("pinClose").title = PIN_CLOSE; $("pinClose").setAttribute("aria-label", PIN_CLOSE);
+$("pinClose").addEventListener("click", hidePin);
+// 行の文字をマウスで選んだ時(押したまま動かした時・行の文字が選ばれている時・ダブルクリックとトリプルクリックの2回目から)は、
+// クリックとして扱わない(2026-12-10 ユーザー「左クリックでは選択で良い」)
+let pressAt = null;
+document.addEventListener("mousedown", e => { pressAt = [e.clientX, e.clientY]; }, true);
+function selecting(el, e) {
+  if (e.detail > 1) return true;
+  if (e.detail && pressAt && Math.hypot(e.clientX - pressAt[0], e.clientY - pressAt[1]) > 4) return true;
+  const sel = window.getSelection();
+  return !!sel && !sel.isCollapsed && sel.toString().trim() !== "" && sel.containsNode(el, true);
+}
+// サポートの行のダブルクリック・トリプルクリック(単語・行を選ぶ操作)では、付け外ししない。
+// 1回目のクリックで付け外しした分を元に戻し、押した所の単語を選び直す(付け外しで、ほかの行の「効果なし」の印が変わると、
+// 行の高さが変わって行がずれ、2回目に押した所が別の行になるため)
+let firstClick = null, undoSup = null;
+function rememberSups(e) { if (e.detail === 1) undoSup = { at: performance.now(), sups: state.sups.slice(), x: e.clientX, y: e.clientY }; }
+document.addEventListener("click", e => { if (e.detail === 1) { firstClick = e.target; undoSup = null; pinUndo = null; } }, true);
+document.addEventListener("dblclick", () => {
+  const u = undoSup, first = firstClick; undoSup = null; firstClick = null;
+  if (u && performance.now() - u.at < 1500) {
+    if (u.sups.length !== state.sups.length || u.sups.some((x, i) => x !== state.sups[i])) { state.sups = u.sups; supportsChanged(); }
+    restorePin();
+    selectWordAt(u.x, u.y);
+  }
+  // 1回目のクリックで画面を書き直した時(スキルの行で、メインスキルを変えた時など)は、2回目に押した所(書き直した後の、別の行)の
+  // 文字が選ばれてしまうので、選択を外す
+  else if (first && !first.isConnected) window.getSelection().removeAllRanges();
+});
+// 画面の (x, y) にある文字を含む単語を選ぶ(ブラウザのダブルクリックと同じ区切り方)
+function selectWordAt(x, y) {
+  if (!window.Intl || !Intl.Segmenter) return;
+  let t = null, off = 0;
+  if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(x, y); if (p) { t = p.offsetNode; off = p.offset; } }
+  else if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(x, y); if (r) { t = r.startContainer; off = r.startOffset; } }
+  if (!t || t.nodeType !== 3 || !t.data.length) return;
+  const hit = k => { const g = document.createRange(); g.setStart(t, k); g.setEnd(t, k + 1); return [...g.getClientRects()].some(b => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom); };
+  let i = Math.min(off, t.data.length - 1);
+  if (i > 0 && !hit(i) && hit(i - 1)) i--;
+  const seg = [...new Intl.Segmenter("ja", { granularity: "word" }).segment(t.data)].find(g => g.index <= i && i < g.index + g.segment.length);
+  if (!seg) return;
+  const g = document.createRange(); g.setStart(t, seg.index); g.setEnd(t, seg.index + seg.segment.length);
+  const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(g);
+}
+$("board").addEventListener("scroll", hideTip, true);
+// 左の枠をスクロールした時は、左の枠の行に出している物だけを消す(左の枠を書き直してスクロールの位置を戻した時は、消さない)
+$("mainBody").addEventListener("scroll", () => { if (tipAnchor && $("mainBody").contains(tipAnchor) && $("mainBody").scrollTop !== tipScroll) hideTip(); });
+window.addEventListener("resize", hideTip);
+
+// ---- データ(DB)の読み込み(2026-12-09。仕様書.md「データの読み込み方」) ----
+// ページは、管理セッションが公開データから作った DB(ゲームごとに1つ)だけを読む。
+// DB の置き場所。公開する時に、GitHub の公開の場所のアドレスに変える
+const DB_BASE = "db/";
+// DB のファイル(<ゲーム>.js)は、読み込むと SYNERGY_DB_LOAD(ゲーム, DB の JSON の文字列) を呼ぶ。
+// script 要素で読むのは、ダブルクリックで開いたページ(file://)でも読めるようにするため(fetch では、手元のファイルを読めない)
+const dbTexts = {}, dbLoading = {};
+window.SYNERGY_DB_LOAD = (game, text) => { dbTexts[game] = text; };
+// JSON の中の Map・Set・BigInt(DB では {"__map": …}・{"__set": …}・{"__big": …})を、元の形に戻す
+const dbReviver = (k, v) => v && typeof v === "object" && !Array.isArray(v)
+  ? ("__map" in v ? new Map(v.__map) : "__set" in v ? new Set(v.__set) : "__big" in v ? BigInt(v.__big) : v) : v;
+function loadDb(game) {
+  return dbLoading[game] || (dbLoading[game] = new Promise((resolve, reject) => {
+    const el = document.createElement("script");
+    const fail = () => { el.remove(); delete dbLoading[game]; reject(new Error(el.src)); };
+    el.onerror = fail;
+    el.onload = () => {
+      const text = dbTexts[game];
+      delete dbTexts[game];
+      if (typeof text !== "string") { fail(); return; }
+      el.remove();
+      try { resolve(fromDb(game, JSON.parse(text, dbReviver))); } catch (e) { delete dbLoading[game]; reject(e); }
+    };
+    el.src = DB_BASE + game + ".js";
+    document.head.appendChild(el);
+  }));
+}
+// DB から、ページが使う形を作る。一覧は名前の順
+function fromDb(game, db) {
+  const meta = db.meta || {}, N = db.numbers || {}, ui = N.ui || null, calc = N.calc || null;
+  // POE2 のスキル・サポートの値(数値の計算に使う): def は1つ目のスキル、more は2つ目以降のスキル([内部の名前, 値])
+  const defsOf = r => game === "poe2" ? { def: N.defs[r.ge], more: (r.more || []).map(ge => [ge, N.defs[ge]]) } : {};
+  const typesOf = p => ({ types: new Set(p.types || []), minionTypes: new Set(p.minionTypes || []) });
+  const skills = db.skills.map(r => ({ ...r, ...typesOf(r), ...(r.parts ? { parts: r.parts.map(typesOf) } : {}), ...defsOf(r) }));
+  const supports = db.supports.map(r => ({ ...r, allowed: r.allowed || [], excluded: r.excluded || [], added: r.added || [], addedMinion: r.addedMinion || [], ...defsOf(r) }));
+  skills.sort(sortByName); supports.sort(sortByName);
+  // 付けたサポートの、id の効果の文(数値に入らない効果の文に使う)。POE2 は効果のまとまりごと
+  const lines = (id, ids) => {
+    const g = (N.supLines || {})[id] || [], sets = game === "poe2" ? g : [g];
+    return sets.flatMap(list => list.filter(x => x.ids.some(k => ids.has(k))).flatMap(x => x.lines));
+  };
+  const effects = s => (db.details[s.id] || {}).fx || null;
+  // 数値の計算に渡す物(POE2: 効果のまとまりの名前・スキルの名前・ジェムの最高レベル。POE1: ジェムの値・スキルごとの値)
+  const dt = { ui, lines, tr: { label: l => Array.isArray(l) ? ((N.labelTexts || {})[l[0]] || l[1] || l[0] || "") : "" },
+    txt: { name: id => (N.skillNames || {})[id] || "" }, req: { maxLevel: t => (N.maxLevels || {})[t] || 0 } };
+  const d = { ui, lines, effects,
+    calcUnits: m => N.units && N.units[m.id] ? N.units[m.id].map(u => ({ g: N.gems[u.ge], lv: u.lv, tag: u.tag, ok: u.ok })) : null,
+    gemOf: s => (N.gems && N.gemKey && N.gems[N.gemKey[s.id]]) || null };
+  return {
+    skills, supports, filterDefs: db.filters, tagName: t => db.tags[t] || null, ascWarn: meta.warn || "",
+    fits: new Map(Object.entries(db.fits || {}).map(([k, v]) => [k, new Set(v)])), search: db.search || {}, red: db.red || null,
+    details: { text: s => (db.details[s.id] || {}).text || "", effects, fxError: meta.fxError || "", warn: () => meta.detailWarn || "", ui,
+      numbers: (m, sups, c) => game === "poe2" ? poe2Numbers(m, sups, c, dt) : poe1Numbers(m, sups, c, d) },
+    calc,
+  };
+}
+
+// ---- 表示 ----
+async function loadGame(game) {
+  hideTip(); hidePin(); favRegClose(false); favMenuClose(false);
+  $("status").className = ""; $("status").textContent = "データを読み込んでいます…"; $("board").innerHTML = ""; $("filters").innerHTML = "";
+  state.main = null; state.sups = []; state.filters = {}; renderMain();
+  try {
+    if (!cache[game]) cache[game] = await loadDb(game);
+  } catch (e) {
+    $("status").className = "error";
+    $("status").textContent = "データを読み込めませんでした。インターネットの接続を確かめてから、ページを開き直してください。(" + e.message + ")";
+    return;
+  }
+  if (game !== state.game) return;
+  state.data = cache[game];
+  const R = state.data.red;
+  $("status").textContent = [state.data.ascWarn, !R ? RED_MISSING : R.warn ? RED_WARN.replace("{0}", R.warn) : ""].filter(Boolean).join(" ");
+  // 効果なしの説明の文は、赤字のデータがある時だけ、メインスキルを選ぶ前から出しておく(選んだ時に画面がずれないようにするため)
+  $("redLegend").hidden = !R;
+  renderFilters();
+  renderMain(); renderBoard();
+}
+
+// 左の枠: メインスキルの名前・タグ・付けたサポート・詳細。同じメインスキルのまま書き直す時は、スクロールの位置を残す
+function renderMain() {
+  const body = $("mainBody"), main = state.data ? state.main : null;
+  const top = main && body._main === main ? body.scrollTop : 0;
+  body.innerHTML = ""; body._main = main;
+  setDbButton($("mainDb"), main);
+  // 登録の枠は、メインスキルや付けたサポートが変わると中身が古くなるので閉じる。「☆ お気に入り登録」は、メインスキルを選んだ時だけ押せる
+  favRegClose(false); favRegUpdate();
+  if (!main) { body.appendChild(div("d-empty", "右の「スキル一覧」から、メインスキルにするスキルをクリックしてください。")); renderNumbers(); return; }
+  const x = document.createElement("button"); x.id = "mainClear"; x.title = "メインスキルの選択を外す"; x.textContent = "×";
+  x.addEventListener("click", () => { state.main = null; state.sups = []; renderMain(); renderBoard(); });
+  fillDetail(body, main, x, attachedList);
+  if (main.noSupport) body.appendChild(div("d-note", ASC_NOTE));
+  if (main.cannotSupport) body.appendChild(div("d-note", CANNOT_NOTE));
+  body.scrollTop = top;
+  renderNumbers();
+}
+// 左の枠の「付けたサポート」(タグの下)。ゲームでサポートを付けられないスキル(表の印)には出さない。
+// 数値に入らない効果があるサポートには「＊」を付け、マウスを乗せると、その効果の文とサポートの詳細を出す
+function attachedList(box) {
+  const main = state.main, sups = state.sups;
+  if (!main || main.cannotSupport) return;
+  box.appendChild(div("d-supH", "付けたサポート(" + sups.length + "/" + MAX_SUPPORTS + ")"));
+  if (!sups.length) { box.appendChild(div("d-supNote", SUP_EMPTY_NOTE)); return; }
+  const res = currentNumbers(), ast = res && res.ast;
+  let anyAst = false;
+  for (const s of sups) {
+    const row = div("d-sup"), nm = div("nm", nameOf(s));
+    if (ast && ast.get(s)) { const a = document.createElement("span"); a.className = "ast"; a.textContent = "＊"; nm.appendChild(a); anyAst = true; }
+    if (redReason(s)) { row.classList.add("red"); redMark(nm, true); }
+    const x = document.createElement("button"); x.title = "このサポートを外す"; x.textContent = "×";
+    x.addEventListener("click", e => { e.stopPropagation(); toggleSupport(s); });
+    row.append(nm, x);
+    row._item = s; row._build = tip => supTip(tip, s);
+    row.addEventListener("mouseenter", () => tipEnter(row, s));
+    row.addEventListener("mouseleave", hideTip);
+    row.addEventListener("contextmenu", () => pinTip(row, s));
+    box.appendChild(row);
+  }
+  if (anyAst) box.appendChild(div("d-supNote", AST_NOTE));
+}
+function supTip(tip, s) {
+  const res = currentNumbers(), lines = res && res.ast && res.ast.get(s);
+  if (lines && lines.length) {
+    const b = div("d-ast"); b.appendChild(div("d-label", AST_HEAD));
+    const ul = document.createElement("ul"); ul.className = "d-stats";
+    for (const t of lines) { const li = document.createElement("li"); li.textContent = t; ul.appendChild(li); }
+    b.appendChild(ul); tip.appendChild(b);
+  }
+  fillDetail(tip, s);
+}
+
+// メインスキルの列に並べるサポート。ゲームでサポートを付けられないスキル(表の印)には並べない。
+// アセンダンシーのスキル(POE1)は、同じタグを持つサポート(参考)
+function supportsOf(main) {
+  if (main.cannotSupport) return [];
+  const heads = new Set(visibleTags(main));
+  return main.noSupport ? state.data.supports.filter(s => s.tags.some(t => heads.has(t))) : state.data.supports.filter(s => canSupport(s, main));
+}
+// サポートを付けられない理由(灰色の行の、マウスを乗せた時の表示の一番上に出す)。付けられる時は ""
+function blockReason(c, main = state.main, sups = state.sups) {
+  if (!main || sups.includes(c)) return "";
+  if (sups.length >= MAX_SUPPORTS) return SUP_MAX_NOTE;
+  // 同じカテゴリーのサポート(POE2)は、1つのスキルに1つだけ(ゲームと同じ文)
+  const fam = (c.fam || []).find(f => sups.some(s => (s.fam || []).includes(f)));
+  if (fam !== undefined) {
+    const same = sups.find(s => (s.fam || []).includes(fam)), det = cache[state.game] && cache[state.game].details;
+    const text = (det && det.ui && det.ui.byId.get("ItemErrorSupportGemFamilyLimitReached")) || SUP_FAMILY_NOTE;
+    const name = (c.famNames || [])[(c.fam || []).indexOf(fam)];
+    return fill(text, 1) + "(" + (name ? "カテゴリー「" + name + "」の、" : "") + "付けたサポート「" + nameOf(same) + "」)";
+  }
+  if (main.noSupport) return "";   // ゲームではサポートを付けられないので、スキルの種類では比べない
+  const next = [...sups, c];
+  if (allFit(main, next)) return "";
+  // 付けたサポートが足した種類で、このサポートが付けられなくなった時と、このサポートが足す種類で、付けたサポートが付けられなくなる時
+  if (!partsWith(main, sups).some(p => fitsPart(c, p))) {
+    const by = sups.filter(s => !partsWith(main, [s]).some(p => fitsPart(c, p)));
+    return fill(SUP_TYPE_NOTE, (by.length ? by : sups).map(nameOf).join("」「"));
+  }
+  const parts = partsWith(main, next), broken = sups.filter(s => !parts.some(p => fitsPart(s, p)));
+  if (broken.length) return fill(SUP_BREAK_NOTE, broken.map(nameOf).join("」「"));
+  return sups.length ? fill(SUP_TYPE_NOTE, sups.map(nameOf).join("」「")) : "";
+}
+
+// ---- 赤字(付けても効果が無いサポート。2026-12-09 ユーザー「進めて」。仕様書.md「赤字」) ----
+// サポートが働くのに要る状態異常やダメージの種類を、メインスキルと付けたサポートで起こせない時に、名前を赤字にし、名前の右に「効果なし」の印を付ける。
+// 何が要るか・何を起こせるか(DB の red)は、管理セッションの DB を作る道具が、ゲームのデータから作る。ここでは、付けたサポートの組み合わせで決める。
+// 武器・パッシブ・ほかのスキルから来る物は、無い物として見る。ミニオンを出すスキルと、メタのスキルの部分では、赤字にしない。分からない時は、赤字にしない。
+// 印: 状態異常(poison など) = 付与できる、can:状態異常 = 付与できなくする効果が無い、type:種類 = その種類のダメージ、hit:種類 = その種類のヒット、
+//     dot:種類 = その種類の継続ダメージ、hit = 何かのヒット、dot = 継続ダメージ、dmg = 何かのダメージ、st:種類 = スキルの種類(ActiveSkillType)、
+//     DB の rules.alias の印(POE1 の burn = 燃焼。発火か、火の継続ダメージ)
+// 部分 p(事実 g)に、付けたサポート sups のうち、その部分に付けられる物の効果を足して、起こせる物(印の集まり)を決める
+function redOk(R, g, sups, p) {
+  const f = { hit: new Set(g.hit || []), dot: new Set(g.dot || []), dotUnknown: !!g.dotUnknown, all: !!g.unknown, noDamage: !!g.noDamage,
+    block: new Set(g.block || []), chance: new Set(g.chance || []), via: [...(g.via || [])], give: new Set(g.give || []), add: [] };
+  for (const s of sups) {
+    const x = R.sup[s.id];
+    if (!x || !fitsPart(s, p)) continue;
+    (x.block || []).forEach(a => f.block.add(a));
+    // 決まった種類のスキル(アタックなど)だけで止める物
+    (x.blockIf || []).forEach(([a, t]) => { if (p.types.has(t)) f.block.add(a); });
+    (x.chance || []).forEach(a => f.chance.add(a));
+    f.via.push(...(x.via || []));
+    (x.give || []).forEach(a => f.give.add(a));
+    f.add.push(...(x.add || []));
+    // サポートが新しく与えるダメージ(サポートが足すスキルの種類と、サポート自身の継続ダメージ)
+    (x.hit || []).forEach(t => f.hit.add(t));
+    (x.dot || []).forEach(t => f.dot.add(t));
+    if (x.dotUnknown) f.dotUnknown = true;
+    if (x.unknown) f.all = true;
+  }
+  if (f.hit.size || f.dot.size || f.dotUnknown || f.all) f.noDamage = false;
+  // ダメージの種類を足す効果([元の種類の配列 か "all", 足す種類, 状態異常の条件])。条件が付いた物は、条件が満たされた時だけ足す
+  const apply = adds => {
+    for (const [from, to] of adds) {
+      const hitOk = from === "all" ? (f.all || f.hit.size > 0) : from.some(t => f.all || f.hit.has(t));
+      const dotOk = from === "all" ? f.dot.size > 0 : from.some(t => f.dot.has(t));
+      for (const t of to) { if (hitOk) f.hit.add(t); if (dotOk) f.dot.add(t); }
+    }
+  };
+  apply(f.add.filter(a => !a[2]));
+  let ok = redTokens(R.rules, f, p.types);
+  const met = f.add.filter(a => a[2] && a[2].some(alt => alt.every(x => ok.has(x))));
+  if (met.length) { apply(met); ok = redTokens(R.rules, f, p.types); }
+  return { ok, f };
+}
+function redTokens(rules, f, types) {
+  const ok = new Set(), blockT = t => f.block.has("type:" + t);
+  const hasHit = t => !blockT(t) && (f.all || f.hit.has(t));
+  const hasDot = t => !blockT(t) && (f.all || f.dotUnknown || f.dot.has(t));
+  const anyHit = rules.types.some(hasHit);
+  for (const t of rules.types) {
+    if (hasHit(t)) ok.add("hit:" + t);
+    if (hasDot(t)) ok.add("dot:" + t);
+    if (hasHit(t) || hasDot(t)) ok.add("type:" + t);
+  }
+  if (anyHit) ok.add("hit");
+  const anyDot = f.all || f.dotUnknown || rules.types.some(t => !blockT(t) && f.dot.has(t));
+  if (anyDot) ok.add("dot");
+  if (anyHit || anyDot) ok.add("dmg");
+  // 状態異常: 付与する効果・その種類のヒットで起こせる効果(via)・ダメージの種類(byHit)・確率とダメージの種類(byChance)
+  const via = a => f.via.some(([c, t]) => c === a && (t === "any" ? anyHit : hasHit(t)));
+  for (const a of rules.ailments) {
+    if (f.block.has(a)) continue;
+    ok.add("can:" + a);
+    const byHit = rules.byHit[a], byChance = rules.byChance[a];
+    if (f.give.has(a) || via(a) || (byHit && byHit.some(hasHit)) || (byChance && f.chance.has(a) && byChance.some(hasHit))) ok.add(a);
+  }
+  // 別の印の組で決まる印(どれかの組の印が全部そろう時)と、スキルの種類(その種類のスキルのレベルを上げる効果の条件)
+  for (const [k, alts] of Object.entries(rules.alias || {})) if (alts.some(alt => alt.every(x => ok.has(x)))) ok.add(k);
+  for (const t of types || []) ok.add("st:" + t);
+  return ok;
+}
+// メインスキル main に付けたサポート sups と、サポート c(付けていない時は足して見る)で、c に効果が無い時は、理由の文を返す。効果がある時・分からない時は ""
+function redReason(c, main = state.main, sups0 = state.sups) {
+  const R = state.data && state.data.red;
+  if (!R || !main || main.noSupport || main.cannotSupport) return "";
+  const need = R.sup[c.id] && R.sup[c.id].need;
+  if (!need) return "";
+  const sups = sups0.includes(c) ? sups0 : [...sups0, c];
+  const parts = partsWith(main, sups);
+  // ミニオンを出すスキル(どれかの部分がミニオンの物。付けたサポートが足した種類も入れる)は、赤字にしない
+  if (parts.some(p => p.types.has("CreatesMinion") || p.types.has("Minion") || p.minionTypes.size)) return "";
+  if (main.parts && !R.partGe[main.id]) return "";
+  const ges = R.partGe[main.id] || [main.ge], fails = [];
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    if (!fitsPart(c, p)) continue;
+    const g = R.ge[ges[i]];
+    if (p.types.has("Meta") || !g) return "";
+    const r = redOk(R, g, sups, p);
+    if (need.some(alt => alt.every(t => r.ok.has(t)))) return "";
+    // サポート c 自身が、この部分で付与できなくする状態異常
+    const x = R.sup[c.id];
+    r.own = new Set([...(x.block || []), ...(x.blockIf || []).filter(([, t]) => p.types.has(t)).map(([a]) => a)]);
+    fails.push(r);
+  }
+  return fails.length ? redText(R, need, fails, sups.some(s => s !== c), !!R.sup[c.id].foe) : "";
+}
+// 理由の文。足りない物は、効果がある組ごとの足りない印(ほかの組の足りない印を全部含む組は除く)を合わせた物。
+// foe: サポートの条件が、敵に付いている状態異常(「出血している敵」など)で、ほかのスキルが付与しても効く物
+function redText(R, need, fails, withSups, foe) {
+  const rules = R.rules, N = R.names || {}, sets = [];
+  let outside = false;
+  // サポート自身が付与できなくする状態異常が、どの組でも足りない時は、それを理由にする(スキルが付与できる物でも、サポートを付けると付与できなくなる)。
+  // ダメージを与えない部分がある時は、そもそも付与できないので、今までの文にする
+  const selfAils = new Set();
+  let self = true;
+  for (const r of fails) for (const alt of need) {
+    const own = alt.filter(t => !r.ok.has(t)).map(t => t.replace(/^can:/, "")).filter(a => rules.ailments.includes(a) && r.own && r.own.has(a));
+    if (!own.length || r.f.noDamage) self = false; else own.forEach(a => selfAils.add(a));
+  }
+  // 付与できなくする効果・ダメージを与えないスキル・スキルの種類で足りない物は、武器などでも補えない
+  const blocked = (t, f) => f.noDamage || t.startsWith("can:") || t.startsWith("st:") || (rules.ailments.includes(t) && f.block.has(t)) ||
+    (/^(type|hit|dot):/.test(t) && f.block.has("type:" + t.split(":")[1])) ||
+    (!!(rules.alias || {})[t] && rules.alias[t].every(alt => alt.some(x => blocked(x, f))));
+  for (const r of fails) for (const alt of need) {
+    const miss = alt.filter(t => !r.ok.has(t));
+    if (!miss.length) continue;
+    sets.push(miss);
+    // 敵に付いている状態異常が条件の時は、このスキルが付与できなくても、ほかのスキルの物で効く
+    if (!miss.some(t => blocked(t, r.f)) || (foe && !r.f.noDamage)) outside = true;
+  }
+  // スキルの種類の印は、ダメージの種類の印と一緒に足りない(その種類のダメージを与えれば効く)ので、文には出さない
+  const toks = new Set(sets.filter(a => !sets.some(b => b.length < a.length && b.every(t => a.includes(t)))).flat().filter(t => !t.startsWith("st:")));
+  // 状態異常は、ゲームの順。全部がそろう時は、まとめた名前(状態異常・元素系状態異常・ダメージ性状態異常)にする
+  let ails = rules.ailments.filter(a => self ? selfAils.has(a) : (toks.has(a) || toks.has("can:" + a)));
+  for (const [k, list] of Object.entries(rules.groups || {})) if (list.every(a => ails.includes(a))) { ails = [k, ...ails.filter(a => !list.includes(a))]; break; }
+  // ダメージ: 何かのダメージが足りない時は、それだけ。ヒットだけが足りない種類は、継続ダメージがある時だけ「ヒットの」を付ける。
+  // 継続ダメージだけが足りない種類は「物理継続ダメージ」など。別の印の組で決まる物(燃焼)は、その名前
+  let dmg = [];
+  if (toks.has("dmg")) dmg = ["dmg"];
+  else {
+    for (const t of rules.types) {
+      if (toks.has("type:" + t)) dmg.push("type:" + t);
+      else if (toks.has("hit:" + t) && !toks.has("hit")) dmg.push(fails.some(r => r.ok.has("type:" + t)) ? "hit:" + t : "type:" + t);
+      else if (toks.has("dot:" + t) && !toks.has("dot")) dmg.push("dot:" + t);
+    }
+    for (const k of Object.keys(rules.alias || {})) if (toks.has(k)) dmg.push(k);
+    if (toks.has("hit")) dmg.push("hit");
+    if (toks.has("dot")) dmg.push("dot");
+  }
+  const typeWord = (x, tail) => N[x] ? N[x].replace(/ダメージ$/, "") + tail : "";
+  const word = t => RED_WORDS[t] || (t.startsWith("type:") ? N[t.slice(5)] : t.startsWith("hit:") ? (N[t.slice(4)] ? RED_HIT + N[t.slice(4)] : "") :
+    t.startsWith("dot:") ? typeWord(t.slice(4), RED_WORDS.dot) : N[t]) || "";
+  const d = dmg.map(word), a = ails.map(word), join = ws => ws.length === 1 ? ws[0] + "を" : ws.join("も") + "も";
+  if (self && a.length && !a.some(w => !w)) return RED_SELF_HEAD + join(a) + RED_SELF_VERB + RED_TAIL + (outside ? RED_OUTSIDE : "");
+  let phrase = RED_UNKNOWN;
+  if ((d.length || a.length) && ![...d, ...a].some(w => !w)) phrase = d.length && a.length ? join(d) + "与えず、" + join(a) + "付与できない" : d.length ? join(d) + "与えない" : join(a) + "付与できない";
+  return (withSups ? RED_HEAD_SUPS : RED_HEAD) + phrase + RED_TAIL + (outside ? RED_OUTSIDE : "");
+}
+// 名前の欄の「効果なし」の印を、付ける(on)・外す。英語の名前の行がある時は、その前に入れる
+function redMark(nm, on) {
+  let b = nm.querySelector(".nr");
+  if (!on) { if (b) b.remove(); return; }
+  if (b) return;
+  b = document.createElement("span"); b.className = "nr"; b.textContent = RED_MARK;
+  nm.insertBefore(b, nm.querySelector(".en"));
+}
+function toggleSupport(s) {
+  const i = state.sups.indexOf(s);
+  if (i >= 0) state.sups.splice(i, 1);
+  else if (blockReason(s)) return;
+  else state.sups.push(s);
+  supportsChanged();
+}
+// サポートを付け外しした時: 列の行の色と灰色を直し、スキルの列を入れ替え、左の枠と数値を書き直す
+function supportsChanged() {
+  for (const li of document.querySelectorAll("#board li")) if (li._update) li._update();
+  const old = document.querySelector("#board .col.skills");
+  if (old) old.replaceWith(skillColumn());
+  renderMain(); refreshTip();
+}
+function selectMain(s) {
+  state.main = s;
+  $("filter").value = "";   // 名前で探し終えたので、シナジーの一覧を名前で狭めない
+  // 付けたサポートは、新しいメインスキルにも付けられる物だけを、付けた順のまま残す
+  const list = supportsOf(s), kept = [];
+  for (const x of state.sups) if (list.includes(x) && !blockReason(x, s, kept)) kept.push(x);
+  state.sups = kept;
+  renderMain(); renderBoard();
+}
+
+// スキルの列: メインスキルを選ぶ前はフィルターで絞った全部、選んだ後は同じタグを持つ物(シナジーがありそうな物)。
+// サポートを付けた時は、付けたサポートを全部付けられるスキル(フィルターで絞った全部)に入れ替える。メインスキルは左の枠にあるので出さない
+function skillColumn() {
+  const main = state.main, sups = state.sups;
+  let list = state.data.skills.filter(passFilters), title = "スキル一覧", hint = "";
+  if (main && sups.length) {
+    list = list.filter(s => s !== main && sups.every(x => canSupport(x, s)) && allFit(s, sups));
+    title = sups.length === 1 ? "「" + nameOf(sups[0]) + "」を付けられるスキル" : "付けたサポートを全部付けられるスキル";
+    hint = "サポートジェムをもう一度クリックすると、選択を外します";
+  } else if (main) {
+    const heads = new Set(visibleTags(main));
+    list = list.filter(s => s !== main && s.tags.some(t => heads.has(t)));
+    title = "シナジーがありそうなスキル";
+    hint = "メインスキルと同じタグを持つスキル";
+  }
+  return column(title, list, hint, "skills", () => false, selectMain);
+}
+function renderBoard() {
+  hideTip();
+  const d = state.data, main = state.main, board = $("board");
+  board.innerHTML = "";
+  board.appendChild(skillColumn());
+  if (!main) return;
+  // サポートジェムの列: メインスキルのタグの順に並べる。列の中は、ティアの高い順(2026-12-08 ユーザー「サポートジェムのそれぞれの並び順をティアの降順にして」)。
+  // ティアが無い物(POE1 の全部と、POE2 のティアの無い物)は、ティアのある物の後ろ。同じティアの中は名前の順(一覧は名前の順に並べてあり、並べ替えは順を崩さない)
+  // サポート内容の検索とサポートの段で絞る(付けたサポートは、絞っても外さない)
+  const all = supportsOf(main), sups = all.filter(passSupFilters).sort((a, b) => (b.tier || 0) - (a.tier || 0)), used = new Set();
+  for (const t of visibleTags(main)) {
+    const items = sups.filter(s => s.tags.includes(t));
+    items.forEach(s => used.add(s));
+    if (items.length) board.appendChild(supportColumn(d.tagName(t), items));
+  }
+  const rest = sups.filter(s => !used.has(s));
+  if (rest.length) board.appendChild(supportColumn(OTHER, rest));
+  if (all.length && !sups.length) board.appendChild(supportColumn(SUP_NONE_TITLE, []));
+}
+function supportColumn(title, items) {
+  const col = column(title, items, "サポートジェム", "", s => state.sups.includes(s), toggleSupport, s => blockReason(s), s => redReason(s));
+  for (const li of col.querySelectorAll("li")) li.addEventListener("click", rememberSups, true);
+  return col;
+}
+// 列。offReason(物) が文を返す行は、灰色にしてクリックできなくし、マウスを乗せた時に理由を出す。
+// redOf(物) が文を返す行(灰色でない行)は、赤字にして「効果なし」の印を付ける(クリックで付けられる。説明は上の帯の文だけ)
+function column(title, items, hint, cls, isOn, onClick, offReason, redOf) {
+  const col = document.createElement("section"); col.className = "col " + cls;
+  const h = document.createElement("h2"); h.textContent = title;
+  const c = document.createElement("span"); c.className = "count"; c.textContent = items.length + " 個"; h.appendChild(c);
+  col.appendChild(h);
+  if (hint) col.appendChild(div("hint", hint));
+  const ul = document.createElement("ul");
+  for (const s of items) {
+    const li = document.createElement("li"), nm = div("nm");
+    nm.appendChild(document.createTextNode(nameOf(s)));
+    if (s.asc || s.note) { const t = document.createElement("span"); t.className = "tag2"; t.textContent = extra(s); nm.appendChild(t); }
+    if (s.ja && s.ja !== s.en) { const en = document.createElement("span"); en.className = "en"; en.textContent = s.en; nm.appendChild(en); }
+    li.appendChild(nm);
+    if (s.badge) li.appendChild(badge(s.badge));
+    li._item = s;
+    li._update = () => {
+      li._reason = offReason ? offReason(s) : "";
+      li._red = !li._reason && redOf ? redOf(s) : "";
+      li.className = [s.color ? "c-" + s.color : "", isOn(s) ? "on" : "", li._reason ? "off" : "", li._red ? "red" : ""].filter(Boolean).join(" ");
+      redMark(nm, !!li._red);
+    };
+    li._update();
+    li.addEventListener("click", e => { if (!li._reason && !selecting(li, e)) { closePinOnSelect(s); onClick(s); } });
+    li.addEventListener("mouseenter", () => tipEnter(li, s));
+    li.addEventListener("mouseleave", hideTip);
+    li.addEventListener("contextmenu", () => pinTip(li, s));
+    ul.appendChild(li);
+  }
+  if (!items.length) col.appendChild(div("hint", "当てはまる物がありません。"));
+  col.appendChild(ul);
+  return col;
+}
+// 名前の欄の右端の印(ティア・装備条件のレベル)
+function badge(text) { const b = document.createElement("span"); b.className = "bd"; b.textContent = text; return b; }
+function setButtons() { for (const b of document.querySelectorAll("#gameButtons button")) b.classList.toggle("on", b.dataset.game === state.game); }
+$("gameButtons").addEventListener("click", e => {
+  const g = e.target.dataset && e.target.dataset.game; if (!g || g === state.game) return;
+  state.game = g; localStorage.setItem("sgf.game", g); setButtons(); $("filter").value = ""; $("supFilter").value = ""; loadGame(g);
+});
+$("filter").addEventListener("input", () => { if (state.data) renderBoard(); });
+// サポート内容の検索: 入力するたびにサポートジェムの列を絞る。入力を決めた時(Enter を押した時・欄から離れた時)に、履歴に入れる
+$("supFilter").addEventListener("input", () => { if (state.data) renderBoard(); });
+$("supFilter").addEventListener("change", e => addSupHistory(e.target.value));
+function supHistory() {
+  try { const a = JSON.parse(localStorage.getItem(SUP_HISTORY_KEY) || "[]"); return Array.isArray(a) ? a.filter(x => typeof x === "string" && x.trim()) : []; } catch (e) { return []; }
+}
+function renderSupHistory() {
+  const dl = $("supHistory"); dl.innerHTML = "";
+  for (const t of supHistory()) { const o = document.createElement("option"); o.value = t; dl.appendChild(o); }
+}
+function addSupHistory(text) {
+  const t = String(text || "").trim();
+  if (!t) return;
+  try { localStorage.setItem(SUP_HISTORY_KEY, JSON.stringify([t, ...supHistory().filter(x => x !== t)].slice(0, SUP_HISTORY_MAX))); } catch (e) { /* 保存できないブラウザでは、履歴を残さない */ }
+  renderSupHistory();
+}
+// ---- DB ボタン(メインスキルの枠の見出しの右と、右クリックで固定した詳細の名前の右) ----
+// 2026-12-10 ユーザー「mouseoverpassiveviewerの様にｄｂに飛ばすボタンを取り付けて、選択中のメインスキルやサポートスキルのpoe2dbに飛ばす方法はできる？」。
+// 列の見出しの DB ボタンは外し、固定した詳細に付けた(付けていないサポートも開けるようにするため。ユーザーが選んだ案「固定した詳細の DB」)。
+// 押すと、そのスキル・サポートのページを開く、ふつうのリンク(新しいタブで開く)。開く物が無い時は出さない
+const dbUrl = s => DB_SITES[state.game].url + encodeURIComponent(s.en.replace(/'/g, "").replace(/ /g, "_"));
+function dbButton(a) {
+  a.className = "dbbtn"; a.target = "_blank"; a.rel = "noopener noreferrer"; a.innerHTML = DB_ICON; a.hidden = true;
+  return a;
+}
+function setDbButton(a, s) {
+  const site = DB_SITES[state.game];
+  a.hidden = !(site && s);
+  if (a.hidden) a.removeAttribute("href"); else a.href = dbUrl(s);
+  const t = a.hidden ? "" : fill(DB_ONE, nameOf(s)) + fill(DB_OPEN, site.name);
+  a.title = t; a.setAttribute("aria-label", t);
+}
+dbButton($("mainDb"));
+
+// ---- お気に入り(2026-12-10 ユーザー「最後にお気に入り登録を作りたい。…」「ファイルの保存をつけて、進めて」。仕様書.md「お気に入り」) ----
+// メインスキルと付けたサポート(付けた順)を、名前を付けて、このブラウザに保存する(localStorage)。保存は DB の id で行い、読み出す時に id か ids で探す
+// (日本語名が変わっても読み出せる)。保存の形: [{ game, name, main, sups, names: { main, sups }, at }]
+// (names は、今のデータに無い時に出す、登録した時の名前。at は登録した時刻。一覧は、この時刻の新しい順)
+function favSpan(cls, text) { const e = document.createElement("span"); e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+// 1つのお気に入りを、決まった形に揃える。形が正しくない物は null
+function favNorm(x) {
+  if (!x || typeof x !== "object" || !Object.prototype.hasOwnProperty.call(FAV_GAMES, x.game) || typeof x.name !== "string" ||
+    typeof x.main !== "string" || !x.main || !Array.isArray(x.sups)) return null;
+  const name = x.name.trim().slice(0, FAV_NAME_MAX), sups = x.sups.slice(0, MAX_SUPPORTS);
+  if (!name || sups.some(s => typeof s !== "string" || !s)) return null;
+  const n = x.names && typeof x.names === "object" ? x.names : {}, str = v => typeof v === "string" ? v : "";
+  return { game: x.game, name, main: x.main, sups, names: { main: str(n.main), sups: sups.map((s, i) => str(Array.isArray(n.sups) ? n.sups[i] : "")) },
+    at: Number.isFinite(x.at) ? x.at : 0 };
+}
+function favAll() {
+  let a = null;
+  try { a = JSON.parse(localStorage.getItem(FAV_KEY) || "[]"); } catch (e) { a = null; }
+  return Array.isArray(a) ? a.map(favNorm).filter(Boolean) : [];
+}
+// 保存する(保存できない時は、例外を投げる)
+function favStore(list) { localStorage.setItem(FAV_KEY, JSON.stringify(list)); }
+const favSame = (a, b) => a.main === b.main && a.sups.length === b.sups.length && a.sups.every((s, i) => s === b.sups[i]);
+// お気に入りを、今のデータで探す。main: メインスキル(無い時は null)、sups: 付けるサポート(付けた順。今のデータに無い物と付けられない物を除く)、
+// rows: 一覧に出すサポートの名前と印。そのゲームのデータを読み込んでいない時は null
+function favResolve(f) {
+  const d = cache[f.game];
+  if (!d || state.data !== d) return null;
+  const find = (list, id) => list.find(x => x.id === id || (x.ids || []).includes(id)) || null;
+  const main = find(d.skills, f.main), allowed = main ? supportsOf(main) : [], sups = [];
+  const rows = f.sups.map((id, i) => {
+    const s = find(d.supports, id);
+    if (!s) return { name: f.names.sups[i] || id, mark: FAV_MISSING };
+    if (main && (sups.includes(s) || !allowed.includes(s) || blockReason(s, main, sups))) return { name: nameOf(s), mark: FAV_CANNOT };
+    if (main) sups.push(s);
+    return { name: nameOf(s), mark: "" };
+  });
+  return { main, mainName: main ? nameOf(main) : f.names.main || f.main, sups, rows };
+}
+// 中身の2行(「メインスキル: 名前」「付けたサポート: 名前・名前」)。印(今のデータに無い・付けられない)は、名前の後ろに付ける
+function favWhat(mainName, mainMark, rows) {
+  const w = favSpan("fav-what"), l1 = favSpan("fav-line", FAV_MAIN + mainName), l2 = favSpan("fav-line", FAV_SUPS);
+  if (mainMark) l1.appendChild(favSpan("miss", mainMark));
+  if (!rows.length) l2.append(FAV_NONE);
+  rows.forEach((x, i) => { if (i) l2.append("・"); l2.append(x.name); if (x.mark) l2.appendChild(favSpan("miss", x.mark)); });
+  w.append(l1, l2);
+  return w;
+}
+// ダブルクリックの2回目で、閉じた後や書き直した後に下に出た物(左の枠の「×」・DB ボタン・ほかの行など)を押さないようにする
+let favQuietUntil = 0;
+function favQuiet() { favQuietUntil = performance.now() + 600; }
+window.addEventListener("mousedown", e => { if (e.detail > 1 && performance.now() < favQuietUntil) e.preventDefault(); }, true);
+window.addEventListener("dblclick", e => { if (performance.now() < favQuietUntil) { e.stopPropagation(); window.getSelection().removeAllRanges(); } }, true);
+window.addEventListener("click", e => {
+  if (e.detail > 1 && performance.now() < favQuietUntil) { e.stopPropagation(); e.preventDefault(); return; }
+  // 外のクリックで、登録の枠とお気に入りの一覧を閉じる
+  if (!$("favRegBox").hidden && !$("favRegBox").contains(e.target) && !$("favReg").contains(e.target)) favRegClose(false);
+  if (favIsOpen() && !$("favWrap").contains(e.target)) favMenuClose(false);
+}, true);
+// 登録の枠と一覧のボタン。ダブルクリックの2回目は押さない。押せない時(灰色)は何もしない
+function favButton(text, onClick, cls) {
+  const b = document.createElement("button"); b.type = "button"; b.className = "btn" + (cls ? " " + cls : ""); b.textContent = text;
+  b.addEventListener("click", e => { if (e.detail > 1 || b.getAttribute("aria-disabled") === "true") return; favQuiet(); onClick(e); });
+  return b;
+}
+
+// 「☆ お気に入り登録」: メインスキルを選んだ時だけ押せる(押せない時は灰色にし、マウスを乗せると理由を出す)
+let favFlashTimer = 0;
+function favRegUpdate() {
+  const b = $("favReg"), on = !!(state.data && state.main);
+  b.setAttribute("aria-disabled", on ? "false" : "true"); b.title = on ? FAV_REG_TIP : FAV_REG_OFF;
+  if (!favFlashTimer) b.textContent = FAV_REG;
+}
+// 登録した後、2秒間「★ 登録しました」にする(ボタンの幅は変えない)
+function favFlash() {
+  const b = $("favReg");
+  clearTimeout(favFlashTimer);
+  if (!b.style.minWidth) b.style.minWidth = b.offsetWidth + "px";
+  b.textContent = FAV_REG_DONE;
+  favFlashTimer = setTimeout(() => { favFlashTimer = 0; b.style.minWidth = ""; favRegUpdate(); }, 2000);
+}
+// 登録の枠(「☆ お気に入り登録」の下)。名前の欄には、初めにメインスキルの名前を入れて選んでおく(そのまま入力すると置き換わる)
+function favRegOpen() {
+  if (!state.data || !state.main) return;
+  closeMenus();
+  const box = $("favRegBox"), h2 = $("mainPanel").querySelector("h2");
+  box.innerHTML = "";
+  box.style.top = (h2.offsetTop + h2.offsetHeight + 4) + "px";
+  const t = div("t", FAV_REG_TITLE); t.id = "favRegTitle";
+  const lab = document.createElement("label"); lab.htmlFor = "favName"; lab.textContent = FAV_NAME_LABEL;
+  const inp = document.createElement("input"); inp.id = "favName"; inp.type = "text"; inp.maxLength = FAV_NAME_MAX; inp.autocomplete = "off"; inp.spellcheck = false;
+  inp.value = nameOf(state.main).slice(0, FAV_NAME_MAX);
+  const err = div("fav-err"); err.id = "favRegErr"; err.hidden = true;
+  const ask = div("fav-q"); ask.id = "favRegAsk"; ask.hidden = true;
+  const btns = div("fav-btns end"); btns.id = "favRegBtns";
+  const ok = favButton(FAV_OK, () => favRegister(false), "primary");
+  btns.append(favButton(FAV_CANCEL, () => favRegClose(true)), ok);
+  box.append(t, lab, inp, favWhat(nameOf(state.main), "", state.sups.map(s => ({ name: nameOf(s), mark: "" }))), err, ask, btns);
+  const sync = () => ok.setAttribute("aria-disabled", inp.value.trim() ? "false" : "true");
+  inp.addEventListener("input", () => { sync(); favRegAsk(null); err.hidden = true; });
+  // Enter キーで登録する(日本語の入力で、変換を決める Enter キーは除く)
+  inp.addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); favRegister(false); } });
+  sync();
+  box.hidden = false; favRegFit();
+  inp.focus(); inp.select();
+}
+// 登録の枠と一覧は、画面の下に入らない時、枠の中をスクロールする(画面の高さが低い時と、フィルターの段が高い時)
+function favRegFit() { const b = $("favRegBox"); b.style.maxHeight = Math.max(120, window.innerHeight - b.getBoundingClientRect().top - 8) + "px"; }
+function favFit() {
+  const m = $("favMenu");
+  m.style.maxHeight = Math.max(160, Math.min(window.innerHeight * 0.6, window.innerHeight - m.getBoundingClientRect().top - 8)) + "px";
+}
+window.addEventListener("resize", () => { if (favIsOpen()) favFit(); if (!$("favRegBox").hidden) favRegFit(); });
+function favRegClose(focusBack) {
+  const box = $("favRegBox");
+  if (box.hidden) return;
+  box.hidden = true; box.innerHTML = "";
+  if (focusBack) $("favReg").focus();
+}
+// 同じ名前がある時の確認(name が null の時は、確認を消して、ふつうのボタンに戻す)。初めに選ばれているのは「キャンセル」
+function favRegAsk(name) {
+  const ask = $("favRegAsk"), btns = $("favRegBtns");
+  if (!ask) return;
+  ask.innerHTML = "";
+  if (name === null) { ask.hidden = true; btns.hidden = false; return; }
+  const row = div("fav-btns end"), no = favButton(FAV_CANCEL, favRegBack);
+  row.append(favButton(FAV_REPLACE, () => favRegister(true), "primary"), no);
+  ask.append(div("", fill(FAV_EXISTS, name)), row);
+  ask.hidden = false; btns.hidden = true;
+  no.focus();
+}
+// 確認の「キャンセル」(と Esc キー): 名前の欄に戻る
+function favRegBack() { favRegAsk(null); const i = $("favName"); if (i) { i.focus(); i.select(); } }
+function favRegister(replace) {
+  const inp = $("favName");
+  if (!inp || !state.data || !state.main) return;
+  const name = inp.value.trim().slice(0, FAV_NAME_MAX);
+  if (!name) return;
+  const list = favAll(), i = list.findIndex(x => x.game === state.game && x.name === name);
+  if (i >= 0 && !replace) { favRegAsk(name); return; }
+  if (i >= 0) list.splice(i, 1);
+  list.push({ game: state.game, name, main: state.main.id, sups: state.sups.map(s => s.id), names: { main: nameOf(state.main), sups: state.sups.map(nameOf) }, at: Date.now() });
+  try { favStore(list); } catch (e) { favRegAsk(null); const err = $("favRegErr"); err.textContent = FAV_STORE_ERROR; err.hidden = false; return; }
+  favRegClose(true); favFlash();
+}
+
+// 「お気に入り読み出し ▼」の一覧
+const favIsOpen = () => $("favWrap").classList.contains("open");
+// 開いている確認(削除・ファイルの読み込み)を、何もせずに閉じる関数
+let favAsking = null;
+function favAskEnd(focusBack) { const f = favAsking; favAsking = null; if (f) f(!!focusBack); }
+function favMsg(text, error) { const m = $("favMsg"); m.textContent = text || ""; m.hidden = !text; m.classList.toggle("error", !!error); }
+function favMenuOpen() {
+  favRegClose(false);
+  $("favWrap").classList.add("open"); $("favLoad").setAttribute("aria-expanded", "true");
+  favAskEnd(); favMsg(""); favRender(); favFit();
+}
+// 一覧を閉じる。表示した知らせと確認も消す
+function favMenuClose(focusBack) {
+  if (!favIsOpen()) return;
+  $("favWrap").classList.remove("open"); $("favLoad").setAttribute("aria-expanded", "false");
+  favAsking = null; $("favAsk").hidden = true; $("favAsk").innerHTML = ""; favMsg("");
+  if (focusBack) $("favLoad").focus();
+}
+// 一覧: 今のゲームのお気に入りだけを、新しい順に並べる
+function favRender() {
+  const box = $("favList"), all = favAll(), list = all.filter(f => f.game === state.game).sort((a, b) => b.at - a.at);
+  box.innerHTML = "";
+  box.appendChild(div("fav-h", fill(FAV_LIST_HEAD, FAV_GAMES[state.game], list.length)));
+  if (!list.length) box.appendChild(div("fav-empty", FAV_EMPTY));
+  for (const f of list) box.appendChild(favRow(f));
+  const save = $("favSave");
+  save.setAttribute("aria-disabled", all.length ? "false" : "true"); save.title = all.length ? FAV_SAVE_TIP : FAV_SAVE_NONE;
+}
+// 1行: 名前と中身(押すと読み出す)、右端に「×」(削除)。メインスキルが今のデータに無い物は、灰色にして読み出せない(削除はできる)
+function favRow(f) {
+  const row = div("fav-row"), r = favResolve(f), off = !r || !r.main;
+  row._name = f.name;
+  const open = document.createElement("button"); open.type = "button"; open.className = "fav-open" + (off ? " off" : "");
+  open.appendChild(favSpan("fav-name", f.name));
+  open.appendChild(r ? favWhat(r.mainName, r.main ? "" : FAV_MISSING, r.rows)
+    : favWhat(f.names.main || f.main, "", f.sups.map((id, i) => ({ name: f.names.sups[i] || id, mark: "" }))));
+  if (off) { open.setAttribute("aria-disabled", "true"); open.title = r ? FAV_OFF_ROW : FAV_WAIT; }
+  open.addEventListener("click", e => { if (e.detail > 1 || off) return; favQuiet(); favApply(f); });
+  const del = document.createElement("button"); del.type = "button"; del.className = "fav-del"; del.textContent = "×";
+  del.title = fill(FAV_DEL_TITLE, f.name); del.setAttribute("aria-label", del.title);
+  del.addEventListener("click", e => { if (e.detail > 1) return; favQuiet(); favAskDelete(f.name); });
+  row.append(open, del);
+  return row;
+}
+const favRowOf = name => [...$("favList").querySelectorAll(".fav-row")].find(r => r._name === name) || null;
+// 行のクリック: メインスキルと付けたサポートを、登録した形にする(今の物は置き換わる)。スキル名の欄は空にし、フィルターとサポート内容はそのまま。
+// 右クリックで固定した詳細は閉じる
+function favApply(f) {
+  const r = favResolve(f);
+  if (!r || !r.main) return;
+  favMenuClose(false); hideTip(); hidePin();
+  state.main = r.main; $("filter").value = ""; state.sups = r.sups.slice();
+  renderMain(); renderBoard();
+}
+// 「×」: その行に、削除の確認を出す。初めに選ばれているのは「削除」
+function favAskDelete(name) {
+  favAskEnd(); favMsg("");
+  const row = favRowOf(name);
+  if (!row) return;
+  row.innerHTML = ""; row.classList.add("ask");
+  const q = div("fav-q"), btns = div("fav-btns end"), yes = favButton(FAV_DELETE, () => favDelete(name), "primary");
+  btns.append(yes, favButton(FAV_CANCEL, () => favAskEnd(true)));
+  q.append(div("", fill(FAV_DEL_Q, name)), btns); row.appendChild(q);
+  favAsking = focusBack => { favRender(); const r = favRowOf(name); if (focusBack && r) r.querySelector(".fav-del").focus(); };
+  yes.focus();
+}
+function favDelete(name) {
+  const at = [...$("favList").querySelectorAll(".fav-row")].findIndex(r => r._name === name);
+  favAsking = null;
+  const list = favAll(), i = list.findIndex(x => x.game === state.game && x.name === name);
+  if (i >= 0) { list.splice(i, 1); try { favStore(list); } catch (e) { favRender(); favMsg(FAV_STORE_ERROR, true); return; } }
+  favRender();
+  // キーボードで続けて操作できるように、同じ場所の行(無い時は1つ前の行、行が無い時は読み出しのボタン)に移る
+  const rows = [...$("favList").querySelectorAll(".fav-open")];
+  (rows[Math.min(Math.max(at, 0), rows.length - 1)] || $("favLoad")).focus();
+}
+// 「ファイルに保存」: 全部のお気に入り(POE1・POE2)を、1つのファイルにする。
+// Chrome・Edge は Windows の「名前を付けて保存」の画面(場所と名前は利用者が決める)、その画面を出せないブラウザはダウンロード
+async function favSaveFile() {
+  favAskEnd(); favMsg("");
+  const all = favAll();
+  if (!all.length) return;
+  const d = new Date(), p = n => String(n).padStart(2, "0");
+  const name = fill(FAV_FILE_NAME, d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()));
+  const text = JSON.stringify({ app: FAV_FILE_APP, kind: FAV_FILE_KIND, version: 1, saved: d.toISOString(), favorites: all }, null, 2);
+  if (window.showSaveFilePicker) {
+    let h = null;
+    // 「キャンセル」は何もしない。画面を出せない時(ほかのページの中に入れて開いた時など)は、ダウンロードにする
+    try { h = await window.showSaveFilePicker({ suggestedName: name, id: "sgf-favorites", types: [{ description: FAV_FILE_TYPE, accept: { "application/json": [".json"] } }] }); }
+    catch (e) { if (e && e.name === "AbortError") return; h = null; }
+    if (h) {
+      try { const w = await h.createWritable(); await w.write(text); await w.close(); favMsg(fill(FAV_SAVED, h.name, all.length)); }
+      catch (e) { favMsg(fill(FAV_SAVE_ERROR, (e && e.message) || e), true); }
+      return;
+    }
+  }
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  // 一覧の中に置いて押す(一覧の外のクリックとして、一覧を閉じないため)
+  const a = document.createElement("a"); a.href = url; a.download = name; a.hidden = true;
+  $("favFoot").appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  favMsg(fill(FAV_DOWNLOADED, name, all.length));
+}
+// 「ファイルから読み込む」: Windows の「開く」の画面で選んだファイルのお気に入りを、今のお気に入りに足す(今のお気に入りは消さない)
+function favOpenFile() { favAskEnd(); favMsg(""); const inp = $("favFile"); inp.value = ""; inp.click(); }
+async function favFileChosen() {
+  const file = $("favFile").files && $("favFile").files[0];
+  if (!file) return;
+  let text = null;
+  try { text = await file.text(); } catch (e) { text = null; }
+  favImport(file.name, text);
+}
+function favImport(fileName, text) {
+  favAskEnd(); favMsg("");
+  let doc = null;
+  try { doc = JSON.parse(text); } catch (e) { doc = null; }
+  if (!doc || typeof doc !== "object" || doc.app !== FAV_FILE_APP || doc.kind !== FAV_FILE_KIND || !Array.isArray(doc.favorites)) { favMsg(fill(FAV_IMPORT_BAD, fileName), true); return; }
+  const items = doc.favorites.map(favNorm), bad = items.filter(x => !x).length;
+  // 同じファイルの中に、同じゲームの同じ名前が2つ以上ある時は、新しい方
+  const pick = new Map();
+  for (const f of items.filter(Boolean).sort((a, b) => a.at - b.at)) pick.set(f.game + "\n" + f.name, f);
+  // 今のお気に入りと比べる: 同じゲームに同じ名前が無い物は足す。ある物は、中身が同じなら足さない。中身が違う物は、置き換えるかを聞く
+  const cur = favAll(), add = [], diff = [];
+  for (const f of pick.values()) {
+    const x = cur.find(y => y.game === f.game && y.name === f.name);
+    if (!x) add.push(f); else if (!favSame(x, f)) diff.push(f);
+  }
+  const finish = replace => {
+    const take = replace ? add.concat(diff) : add, list = favAll();
+    for (const f of take) { const i = list.findIndex(y => y.game === f.game && y.name === f.name); if (i >= 0) list.splice(i, 1); list.push(f); }
+    if (take.length) { try { favStore(list); } catch (e) { favRender(); favMsg(FAV_STORE_ERROR, true); return; } }
+    favRender();
+    const n1 = take.filter(f => f.game === "poe1").length, kept = !replace && diff.length;
+    const head = take.length ? fill(FAV_IMPORTED, fileName, take.length, n1, take.length - n1)
+      : !pick.size ? fill(FAV_IMPORT_EMPTY, fileName) : kept ? fill(FAV_IMPORT_ZERO, fileName) : fill(FAV_IMPORT_NONE, fileName);
+    favMsg(head + (kept ? fill(FAV_IMPORT_KEPT, diff.length) : "") + (bad ? fill(FAV_IMPORT_SKIP, bad) : ""));
+  };
+  if (!diff.length) { finish(false); return; }
+  // 置き換えるかの確認。初めに選ばれているのは「置き換えずに、ほかを読み込む」(今のお気に入りを変えない方)。「キャンセル」と Esc キーは、何も足さない
+  const a = $("favAsk"), btns = div("fav-btns stack"), keep = favButton(FAV_IMPORT_KEEP, () => { favAskEnd(); finish(false); }, "primary");
+  btns.append(favButton(FAV_IMPORT_REPLACE, () => { favAskEnd(); finish(true); }), keep, favButton(FAV_CANCEL, () => favAskEnd(true)));
+  a.innerHTML = ""; a.append(div("", fill(FAV_IMPORT_Q, diff.length)), btns); a.hidden = false;
+  favAsking = focusBack => { a.hidden = true; a.innerHTML = ""; if (focusBack) $("favOpen").focus(); };
+  keep.focus();
+}
+$("favLoad").textContent = FAV_LOAD;
+$("favLoad").addEventListener("click", e => {
+  e.stopPropagation();
+  if (e.detail > 1) return;   // ダブルクリックでは、開いたままにする
+  const open = favIsOpen(); closeMenus(); favRegClose(false);
+  if (!open) favMenuOpen();
+});
+$("favMenu").addEventListener("click", e => e.stopPropagation());
+$("favSave").textContent = FAV_SAVE;
+$("favSave").addEventListener("click", e => { if (e.detail > 1 || $("favSave").getAttribute("aria-disabled") === "true") return; favQuiet(); favSaveFile(); });
+$("favOpen").textContent = FAV_OPEN; $("favOpen").title = FAV_OPEN_TIP;
+$("favOpen").addEventListener("click", e => { if (e.detail > 1) return; favQuiet(); favOpenFile(); });
+$("favFile").addEventListener("change", favFileChosen);
+$("favReg").addEventListener("click", e => {
+  if (e.detail > 1 || $("favReg").getAttribute("aria-disabled") === "true") return;
+  favQuiet();   // ダブルクリックの2回目で、名前の欄から離れないようにする
+  if (!$("favRegBox").hidden) favRegClose(false); else favRegOpen();
+});
+favRegUpdate();
+
+// Esc キー: 開いている登録の枠とお気に入りの一覧(確認を開いている時は、確認)を先に閉じる。その後に、固定した詳細を閉じる
+// (入力欄で入力している時は、入力欄の動きのままにする。日本語の入力で、変換をやめる Esc キーは除く)
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape" || e.isComposing) return;
+  if (!$("favRegBox").hidden) { e.preventDefault(); if ($("favRegAsk") && !$("favRegAsk").hidden) favRegBack(); else favRegClose(true); return; }
+  if (favIsOpen()) { e.preventDefault(); if (favAsking) favAskEnd(true); else favMenuClose(true); return; }
+  const t = document.activeElement;
+  if (!(t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable))) hidePin();
+});
+// 上の帯の、効果なしの説明の文(印は、行の「効果なし」と同じ形)
+{ const b = document.createElement("span"); b.className = "nr"; b.textContent = RED_MARK; $("redLegend").append(b, RED_LEGEND); }
+renderSupHistory();
+setButtons();
+loadGame(state.game);
+</script>
+</body>
+</html>

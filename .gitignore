@@ -1,0 +1,11 @@
+# Only the files marked with "!" below are published.
+# Work notes, the specification and the tools for checking stay on this PC.
+/*
+!/.gitignore
+!/.nojekyll
+!/index.html
+!/LICENSE
+!/db/
+/db/*
+!/db/poe1.js
+!/db/poe2.js
