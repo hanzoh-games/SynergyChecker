@@ -1496,8 +1496,8 @@ window.addEventListener("resize", hideTip);
 
 // ---- データ(DB)の読み込み(2026-12-09。仕様書.md「データの読み込み方」) ----
 // ページは、管理セッションが公開データから作った DB(ゲームごとに1つ)だけを読む。
-// DB の置き場所。公開する時に、GitHub の公開の場所のアドレスに変える
-const DB_BASE = "db/";
+// DB の置き場所(GitHub Pages。2026-12-10 に公開の場所へ変えた。手元のページも、ここから読む)
+const DB_BASE = "https://hanzoh-games.github.io/SynergyChecker/db/";
 // DB のファイル(<ゲーム>.js)は、読み込むと SYNERGY_DB_LOAD(ゲーム, DB の JSON の文字列) を呼ぶ。
 // script 要素で読むのは、ダブルクリックで開いたページ(file://)でも読めるようにするため(fetch では、手元のファイルを読めない)
 const dbTexts = {}, dbLoading = {};
