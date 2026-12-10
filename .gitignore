@@ -9,3 +9,18 @@
 /db/*
 !/db/poe1.js
 !/db/poe2.js
+# The tools that build the database (GitHub Actions runs them)
+!/tools/
+/tools/*
+!/tools/synergy_db/
+/tools/synergy_db/*
+!/tools/synergy_db/build_db.js
+!/tools/synergy_db/export.js
+!/tools/synergy_db/logic.js
+!/tools/synergy_db/red_db.js
+!/tools/synergy_db/verify.js
+!/.github/
+/.github/*
+!/.github/workflows/
+/.github/workflows/*
+!/.github/workflows/update-db.yml

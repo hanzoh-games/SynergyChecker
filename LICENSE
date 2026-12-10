@@ -20,7 +20,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-This MIT License applies to the page (index.html). It does not apply to the
+This MIT License applies to the page (index.html) and to the tools that build
+the database (the tools folder and the .github folder). It does not apply to the
 game data in the db folder (see the third-party notices below).
 
 
