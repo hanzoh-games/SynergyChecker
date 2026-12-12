@@ -335,21 +335,37 @@ function typeMatch(expr, types, minionTypes) {
 // ゲームでサポートを付けられないスキル(アセンダンシーから直接もらうスキルと、表の印が付いたスキル)には、どのサポートも付けられない
 const fitsPart = (sup, p) => !(sup.excluded.length && typeMatch(sup.excluded, p.types)) && (!sup.allowed.length || typeMatch(sup.allowed, p.types, p.minionTypes));
 // 付けたサポートが足すスキルの種類(データの added_types)を入れた、スキルの種類。
-// PoB と同じく、付けられるサポートが足す種類を、付けられるサポートが増えなくなるまでくり返し足す
+// PoB と同じく、付けられるサポートが足す種類を、付けられるサポートが増えなくなるまでくり返し足す。
+// by・byMinion: サポートが足した種類と、その種類を足したサポート(元からある種類は入れない。下の fitsIn で使う)
 function partsWith(skill, sups) {
-  const parts = (skill.parts || [skill]).map(p => ({ types: new Set(p.types), minionTypes: new Set(p.minionTypes) }));
+  const parts = (skill.parts || [skill]).map(p => ({ types: new Set(p.types), minionTypes: new Set(p.minionTypes), by: new Map(), byMinion: new Map() }));
+  const add = (set, by, t, s) => { if (!set.has(t)) { set.add(t); by.set(t, new Set([s])); } else if (by.has(t)) by.get(t).add(s); };
   const done = new Set();
   for (let grew = true; grew;) {
     grew = false;
     for (const s of sups) if (!done.has(s) && parts.some(p => fitsPart(s, p))) {
       done.add(s); grew = true;
-      for (const p of parts) { for (const t of s.added || []) p.types.add(t); for (const t of s.addedMinion || []) p.minionTypes.add(t); }
+      for (const p of parts) { for (const t of s.added || []) add(p.types, p.by, t, s); for (const t of s.addedMinion || []) add(p.minionTypes, p.byMinion, t, s); }
     }
   }
   return parts;
 }
+// サポートの種類を入れた部分 p に、サポート s を付けられるか。付けたサポートが足した種類を全部入れた種類で付けられない時は、
+// s 自身だけが足した種類を除いて、もう一度確かめる(自分が足した種類だけで、自分を外さない。ほかのサポートが足した種類は入れたまま)。
+// PoB と違う所(2026-12-12 ユーザー「進めて、直してから送って」): POE2 1.0 の刃噴出は、自分が足す種類(CreatesBuriedBlades)を、
+// 自分の付けられない条件にも入れている。ゲームの説明では、元から埋もれた刃を発動するスキルには付けられない、という意味なので、自分が足した種類では外さない。
+// ほかのサポート(アンリーシュなど)は、自分が足す印(SupportedBy〜)で自分を外さない条件になっているので、1つ目の確かめで付けられる(今までと同じ)
+function fitsIn(s, p) {
+  if (fitsPart(s, p)) return true;
+  const own = by => [...(by || [])].filter(([, who]) => who.size === 1 && who.has(s)).map(([t]) => t);
+  const a = own(p.by), b = own(p.byMinion);
+  if (!a.length && !b.length) return false;
+  const types = new Set(p.types), minionTypes = new Set(p.minionTypes);
+  a.forEach(t => types.delete(t)); b.forEach(t => minionTypes.delete(t));
+  return fitsPart(s, { types, minionTypes });
+}
 // サポートを全部付けた時に、どれも付けられるか(ほかのサポートが足した種類で、付けられなくなる物が無いか)
-const allFit = (skill, sups) => { const parts = partsWith(skill, sups); return sups.every(s => parts.some(p => fitsPart(s, p))); };
+const allFit = (skill, sups) => { const parts = partsWith(skill, sups); return sups.every(s => parts.some(p => fitsIn(s, p))); };
 // サポートを1つだけ付けた時に、付けられるか(DB の fits。ゲームでサポートを付けられないスキルには、どのサポートも付けられない)
 const canSupport = (sup, skill) => { const f = state.data.fits.get(skill.id); return !!f && f.has(sup.id); };
 const nameOf = x => x.ja || x.en;
@@ -621,8 +637,9 @@ const KF = { Aura: 1n, Curse: 2n, Warcry: 4n, Movement: 8n, Physical: 16n, Fire:
 const KF_ALL = 0x40000000n;   // 印の全部に当てはまる時だけ効く
 const MF_KNOWN = Object.values(MF).reduce((a, b) => a | b, 0n), KF_KNOWN = Object.values(KF).reduce((a, b) => a | b, KF_ALL);
 // スキルの印(PoB と同じ決め方。サポートが足した種類も入れる)。継続ダメージの印は、スキルの印には入れない(ダメージの効果で別に見る)
+// POE2 の 1.0 で、スキルの種類の名前 Damage が Hit に、Trapped が TriggeredByTrap に変わった(PoB も同じ番号の名前を変えた)。どちらの名前でも同じに見る
 function skillCfg(types) {
-  const has = t => types.has(t), attack = has("Attack"), hit = attack || has("Damage") || has("Projectile");
+  const has = t => types.has(t), attack = has("Attack"), hit = attack || has("Damage") || has("Hit") || has("Projectile");
   let f = 0n, k = 0n;
   if (hit) { f |= MF.Hit; k |= KF.Hit; }
   if (attack) f |= MF.Attack; else { f |= MF.Cast; if (has("Spell")) f |= MF.Spell; }
@@ -630,7 +647,7 @@ function skillCfg(types) {
   if (has("Area")) f |= MF.Area;
   for (const [t, b] of [["Aura", KF.Aura], ["AppliesCurse", KF.Curse], ["Warcry", KF.Warcry], ["Movement", KF.Movement], ["Vaal", KF.Vaal], ["Physical", KF.Physical],
     ["Fire", KF.Fire], ["Cold", KF.Cold], ["Lightning", KF.Lightning], ["Chaos", KF.Chaos], ["Attack", KF.Attack], ["Spell", KF.Spell]]) if (has(t)) k |= b;
-  if (has("SummonsTotem") || has("UsedByTotem")) k |= KF.Totem; else if (has("Trapped")) k |= KF.Trap; else if (has("RemoteMined")) k |= KF.Mine;
+  if (has("SummonsTotem") || has("UsedByTotem")) k |= KF.Totem; else if (has("Trapped") || has("TriggeredByTrap")) k |= KF.Trap; else if (has("RemoteMined")) k |= KF.Mine;
   return { f, k, attack, types };
 }
 // ---- どの効果が、どの行の数値を変えるか(行の名前は、ゲームのデータから取る。ページに名前を書かない) ----
@@ -1147,7 +1164,7 @@ function poe2Unit(u, ui, dt, sups, items, calc, info) {
   if (!info || !items || !u.canSup) return still([]);
   // このスキルに付けられるサポート: サポートが足す種類を入れた後の種類で判定する
   const part = partsWith({ types: new Set(as.types || []), minionTypes: new Set(as.minion_types || []) }, sups)[0];
-  const on = items.filter(it => fitsPart(it.s, part));
+  const on = items.filter(it => fitsIn(it.s, part));
   if (!on.length) return still(on);
   // ダメージを与えないスキル: 全部の効果のまとまりに、ダメージを与えない印がある物
   const all = def.stat_sets || [], noDamage = all.length > 0 && all.every(ss => statSetValues(ss, lv).get(NO_DAMAGE));
@@ -1204,7 +1221,7 @@ function poe1Unit(u, ui, sups, items, calc, info) {
   if (!info || !items || !u.ok) return still([]);
   // このスキルに付けられるサポート: サポートが足す種類を入れた後の種類で判定する
   const part = partsWith({ types: new Set(types), minionTypes: new Set(as.minion_types || []) }, sups)[0];
-  const on = items.filter(it => fitsPart(it.s, part));
+  const on = items.filter(it => fitsIn(it.s, part));
   if (!on.length) return still(on);
   const cfg = calcCfg(part, ui, info, calc, "poe1", attackRow, !!ofBase, { ...r, noDamage: !!statSetValues(g, lv).get(NO_DAMAGE) });
   const { mods, missed, done } = gatherEffects(calc, cfg, on);
@@ -1649,11 +1666,11 @@ function blockReason(c, main = state.main, sups = state.sups) {
   const next = [...sups, c];
   if (allFit(main, next)) return "";
   // 付けたサポートが足した種類で、このサポートが付けられなくなった時と、このサポートが足す種類で、付けたサポートが付けられなくなる時
-  if (!partsWith(main, sups).some(p => fitsPart(c, p))) {
-    const by = sups.filter(s => !partsWith(main, [s]).some(p => fitsPart(c, p)));
+  if (!partsWith(main, sups).some(p => fitsIn(c, p))) {
+    const by = sups.filter(s => !partsWith(main, [s]).some(p => fitsIn(c, p)));
     return fill(SUP_TYPE_NOTE, (by.length ? by : sups).map(nameOf).join("」「"));
   }
-  const parts = partsWith(main, next), broken = sups.filter(s => !parts.some(p => fitsPart(s, p)));
+  const parts = partsWith(main, next), broken = sups.filter(s => !parts.some(p => fitsIn(s, p)));
   if (broken.length) return fill(SUP_BREAK_NOTE, broken.map(nameOf).join("」「"));
   return sups.length ? fill(SUP_TYPE_NOTE, sups.map(nameOf).join("」「")) : "";
 }
@@ -1671,7 +1688,7 @@ function redOk(R, g, sups, p) {
     block: new Set(g.block || []), chance: new Set(g.chance || []), via: [...(g.via || [])], give: new Set(g.give || []), add: [] };
   for (const s of sups) {
     const x = R.sup[s.id];
-    if (!x || !fitsPart(s, p)) continue;
+    if (!x || !fitsIn(s, p)) continue;
     (x.block || []).forEach(a => f.block.add(a));
     // 決まった種類のスキル(アタックなど)だけで止める物
     (x.blockIf || []).forEach(([a, t]) => { if (p.types.has(t)) f.block.add(a); });
@@ -1741,7 +1758,7 @@ function redReason(c, main = state.main, sups0 = state.sups) {
   const ges = R.partGe[main.id] || [main.ge], fails = [];
   for (let i = 0; i < parts.length; i++) {
     const p = parts[i];
-    if (!fitsPart(c, p)) continue;
+    if (!fitsIn(c, p)) continue;
     const g = R.ge[ges[i]];
     if (p.types.has("Meta") || !g) return "";
     const r = redOk(R, g, sups, p);

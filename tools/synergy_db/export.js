@@ -100,8 +100,8 @@ __DB.done = (async () => {
     // 同じデータからは、毎回まったく同じ DB ができるように、作った日時と取得元のコミットは入れない
     // (GitHub の上で作り直す時に、DB の中身が変わった時だけ記録するため。2026-12-10 Synergy Checker のセッションの頼み)
     // 読んだファイルのうち、このゲームの物(と、両方のゲームで使う物)
-    const gameOfFile = f => /\/current\/poe2\/|\/repoe-poe2\/|\/pob-data\/poe2\/|\/go-pob-data\/data\/[0-2]\./.test(f) ? 'poe2'
-      : /\/current\/poe\/|\/repoe-poe1\/|\/pob-data\/poe1\/|\/ggg-skilltree-export\/|\/go-pob-data\/data\/([3-9]|\d\d)\./.test(f) ? 'poe1' : 'both';
+    const gameOfFile = f => /\/current\/poe2\/|\/repoe-poe2\/|\/pob-data\/poe2\/|\/repoe-pob-data-pages\/poe2\/|\/pob-poe2-at\/|\/go-pob-data\/data\/[0-2]\./.test(f) ? 'poe2'
+      : /\/current\/poe\/|\/repoe-poe1\/|\/pob-data\/poe1\/|\/repoe-pob-data-pages\/poe1\/|\/pob-poe1-at\/|\/ggg-skilltree-export\/|\/go-pob-data\/data\/([3-9]|\d\d)\./.test(f) ? 'poe1' : 'both';
     const files = [...readFiles.keys()].filter(f => gameOfFile(f) === game || gameOfFile(f) === 'both');
     const ver = game === 'poe2' ? readText(ROOT + '/repoe-poe2/version.txt') : readText(ROOT + '/repoe-poe1/version.txt');
     let pobVer = '';

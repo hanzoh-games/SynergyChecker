@@ -3,6 +3,8 @@
 // 写した元: index.html sha256=1c30cdc3e80573c8
 // 変えた所: brotli の部品の読み込み(import)を、Node の zlib を使う __importBrotli に置き換えた。
 //   詳細を読む所(loadDetailsPoe1・loadDetailsPoe2)が返す物に、DB を作る時に使う物(gemOf・calcUnits・byGe・dt)を足した。
+//   2026-12-12(POE2 1.0 に合わせた): PoB の対応表の種類の番号を、PoB の Global.lua で読む(pobSkillTypes)。
+//   スキルの種類の Hit・TriggeredByTrap も見る(skillCfg。ページの skillCfg も、Synergy Checker のセッションが同じに直した)。
 "use strict";
 // 開いた時に、利用者のブラウザが公開データを取ってくる(データはこのファイルに入れない)
 const DAT = "https://raw.githubusercontent.com/repoe-fork/dat-export/develop/current/";
@@ -33,6 +35,10 @@ const SOURCES = {
     // サポートを付けた時の数値の変化: PoB の対応表(どの効果がどの数値を変えるか。メインスキルを選んだ時に読む)
     pobMap: POB_DATA + "poe1/SkillStatMap.json",
     pobSkills: ["sup_str", "sup_dex", "sup_int", "other"].map(n => POB_DATA + "poe1/Skills/" + n + ".json"),
+    // 対応表の「スキルの種類の条件」は、PoB が決めた種類の番号。番号の名前は、対応表を書き出した PoB の Version の Global.lua で読む
+    // (Version は、PoB のデータの公開ページのタイトルにある)
+    pobIndex: POB_DATA + "poe1/index.html",
+    pobRepo: "https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding/",
     // サポートが変える数値の行の名前(キャラクター画面の数値の表。例: 投射物スピードモッド)
     panelStats: DAT + "poe/heuristics/csv/CharacterPanelStats.csv",
   },
@@ -67,10 +73,12 @@ const SOURCES = {
     // サポートの装備条件のレベルの補い: スキルの一番低いレベルの ActorLevel(詳細を出す時に読む)
     effectsPerLevel: DAT + "poe2/heuristics/csv/GrantedEffectsPerLevel.csv",
     // サポートを付けた時の数値の変化: PoB の対応表(どの効果がどの数値を変えるか。メインスキルを選んだ時に読む)。
-    // スキルの種類の表は、対応表の「スキルの種類の条件」(種類の番号 = 表の行の番号 + 1)を読むのに使う
-    skillTypes: DAT + "poe2/heuristics/csv/ActiveSkillType.csv",
+    // 対応表の「スキルの種類の条件」は、PoB が決めた種類の番号。番号の名前は、対応表を書き出した PoB の Version の Global.lua で読む
+    // (Version は、PoB のデータの公開ページのタイトルにある。POE2 1.0 で、ゲームの表の行の並びと、PoB の番号が合わなくなった。2026-12-12)
     pobMap: POB_DATA + "poe2/SkillStatMap.json",
     pobSkills: ["sup_str", "sup_dex", "sup_int", "other"].map(n => POB_DATA + "poe2/Skills/" + n + ".json"),
+    pobIndex: POB_DATA + "poe2/index.html",
+    pobRepo: "https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/",
     // サポートが変える数値の行の名前(キャラクター画面の数値の表。例: 投射物スピードモッド)
     panelStats: DAT + "poe2/heuristics/csv/CharacterPanelStats.csv",
   },
@@ -119,6 +127,9 @@ const CALC_WAIT = "数値の変化を計算するデータを読み込んでい�
 const CALC_ERROR = "数値の変化を計算するデータを読み込めませんでした({0})";
 const CALC_PART_ERROR = "数値の変化を計算するデータの一部を読み込めませんでした({0})。一部のサポートの効果が、数値に入らないことがあります。";
 const CALC_FAIL = "数値を計算できませんでした({0})";
+// PoB の種類の番号の名前を読めなかった時の理由(CALC_PART_ERROR の中に、読んだアドレスと一緒に入る)
+const POB_VERSION_NONE = "PoB の Version が書かれていません";
+const POB_TYPES_NONE = "スキルの種類の一覧がありません";
 const NONE_VALUE = "なし";
 // サポート内容の検索(サポートジェムの列を、説明・効果の文で絞る)の履歴: 新しい順に 20 件まで。このブラウザに保存する(POE1・POE2 で同じ履歴)
 const SUP_HISTORY_KEY = "sgf.supHistory", SUP_HISTORY_MAX = 20;
@@ -1437,17 +1448,30 @@ function ensureCalc() {
 // (スキルの種類の表が読めない時は、スキルの種類の条件が付いた効果を、キャラクター画面の数値の表が読めない時は、その表から名前を取る行の効果を、
 // 「数値に入らない効果」にする)
 async function loadCalc(src) {
-  const [map, typeR, panelR, ...files] = await Promise.all([getJson(src.pobMap), settle(getText(src.skillTypes)), settle(getText(src.panelStats)),
+  const [map, typeR, panelR, ...files] = await Promise.all([getJson(src.pobMap), settle(pobSkillTypes(src)), settle(getText(src.panelStats)),
     ...src.pobSkills.map(u => settle(getJson(u)))]);
   const skills = Object.create(null), errs = [];
   for (const f of [typeR, panelR, ...files]) if (f.error) errs.push(f.error.message || String(f.error));
   for (const f of files) if (!f.error) for (const [k, v] of Object.entries(f.value || {})) if (v && v.support) skills[k] = v;
-  // PoB の種類の番号 → 種類の名前(PoB の番号は、ゲームの表の行の番号 + 1)
-  const typeName = new Map(typeR.error ? [] : csvObjects(typeR.value).map(r => [Number(r.rownum) + 1, r.Id]));
+  // PoB の種類の番号 → 種類の名前
+  const typeName = typeR.error ? new Map() : typeR.value;
   // キャラクター画面の数値の名前(Id → 日本語)。英語の文が空の行は、今のゲームで使われていない古い行なので使わない
   const panel = new Map();
   if (!panelR.error) for (const r of csvObjects(panelR.value)) if (r.Id && r.Text && !panel.has(r.Id)) panel.set(r.Id, plain(r["Text (Japanese)"] || r.Text));
   return { map: map || {}, skills, typeName, panel, warn: errs.length ? fill(CALC_PART_ERROR, errs.join("、")) : "" };
+}
+// PoB の種類の番号 → 種類の名前。番号は PoB が決めた物で、ゲームの表の行の並びとは別(POE2 1.0 で、ゲームの表の並びが変わった。
+// PoB は番号を変えずに、名前を変えたり、後ろに足したりする)。対応表を書き出した PoB の Version を、PoB のデータの公開ページのタイトル
+// (「Path of Building PoE 2 v0.25.0」など)から読み、その Version の Global.lua の SkillType(「Attack = 1,」の並び)を読む
+async function pobSkillTypes(src) {
+  const page = await getText(src.pobIndex);
+  const v = /<title>[^<]*\sv(\d+(?:\.\d+)+)\s*<\/title>/i.exec(page);
+  if (!v) throw new Error(src.pobIndex + " (" + POB_VERSION_NONE + ")");
+  const url = src.pobRepo + "v" + v[1] + "/src/Data/Global.lua", lua = await getText(url);
+  const body = /^SkillType\s*=\s*\{([\s\S]*?)^\}/m.exec(lua), names = new Map();
+  if (body) for (const m of body[1].matchAll(/^\s*([A-Za-z_]\w*)\s*=\s*(\d+)\s*,?/gm)) names.set(Number(m[2]), m[1]);
+  if (!names.size) throw new Error(url + " (" + POB_TYPES_NONE + ")");
+  return names;
 }
 // PoB の効果の印(PoB のプログラムの値で、データには無い)。スキルの種類から決められる印と、継続ダメージの印だけを書く。
 // ほかの印(武器の種類など)が付いた効果は、このスキルに効くかが決まらないので、数値に入れない
@@ -1456,9 +1480,10 @@ const KF = { Aura: 1n, Curse: 2n, Warcry: 4n, Movement: 8n, Physical: 16n, Fire:
   Trap: 4096n, Mine: 8192n, Totem: 16384n, Attack: 65536n, Spell: 131072n, Hit: 262144n };
 const KF_ALL = 0x40000000n;   // 印の全部に当てはまる時だけ効く
 const MF_KNOWN = Object.values(MF).reduce((a, b) => a | b, 0n), KF_KNOWN = Object.values(KF).reduce((a, b) => a | b, KF_ALL);
-// スキルの印(PoB と同じ決め方。サポートが足した種類も入れる)。継続ダメージの印は、スキルの印には入れない(ダメージの効果で別に見る)
+// スキルの印(PoB と同じ決め方。サポートが足した種類も入れる)。継続ダメージの印は、スキルの印には入れない(ダメージの効果で別に見る)。
+// POE2 1.0 で、ゲームの種類の名前が、Damage から Hit に、Trapped から TriggeredByTrap に変わったので、両方を見る(2026-12-12)
 function skillCfg(types) {
-  const has = t => types.has(t), attack = has("Attack"), hit = attack || has("Damage") || has("Projectile");
+  const has = t => types.has(t), attack = has("Attack"), hit = attack || has("Damage") || has("Hit") || has("Projectile");
   let f = 0n, k = 0n;
   if (hit) { f |= MF.Hit; k |= KF.Hit; }
   if (attack) f |= MF.Attack; else { f |= MF.Cast; if (has("Spell")) f |= MF.Spell; }
@@ -1466,7 +1491,7 @@ function skillCfg(types) {
   if (has("Area")) f |= MF.Area;
   for (const [t, b] of [["Aura", KF.Aura], ["AppliesCurse", KF.Curse], ["Warcry", KF.Warcry], ["Movement", KF.Movement], ["Vaal", KF.Vaal], ["Physical", KF.Physical],
     ["Fire", KF.Fire], ["Cold", KF.Cold], ["Lightning", KF.Lightning], ["Chaos", KF.Chaos], ["Attack", KF.Attack], ["Spell", KF.Spell]]) if (has(t)) k |= b;
-  if (has("SummonsTotem") || has("UsedByTotem")) k |= KF.Totem; else if (has("Trapped")) k |= KF.Trap; else if (has("RemoteMined")) k |= KF.Mine;
+  if (has("SummonsTotem") || has("UsedByTotem")) k |= KF.Totem; else if (has("Trapped") || has("TriggeredByTrap")) k |= KF.Trap; else if (has("RemoteMined")) k |= KF.Mine;
   return { f, k, attack, types };
 }
 // ---- どの効果が、どの行の数値を変えるか(行の名前は、ゲームのデータから取る。ページに名前を書かない) ----

@@ -5,6 +5,8 @@
 //     (ページが読みに行くアドレスを、手元の同じファイルに読み替える)。
 //   --net: 取得元(RePoE・PoB のデータなどの公開サイト)から直接読む。GitHub の上で DB を作り直す時に使う。
 //     読んだファイルは、指定したフォルダに、D:\PoEData と同じ並びで置く(後で --root を付けて確かめる時に、同じデータを読むため)。
+//   PoB の Version(タグ)ごとのファイル(Global.lua)は、--net の時は取得して「pob-poe2-at\<タグ>\…」に置く。
+//     手元のデータ(D:\PoEData)には、この形では無いので、PoB の git の置き場所(pob-poe2・pob-poe1)から、そのタグの物を git で読む(2026-12-12)。
 // 動かし方(Node 22 以上。この PC では、VS Code の Code.exe を、環境変数 ELECTRON_RUN_AS_NODE=1 を付けて Node として使う):
 //   node build_db.js <出力のフォルダ> [verify] [--net <取得したデータを置くフォルダ> | --root <手元のデータのフォルダ>]
 //   verify を付けると、書き出した DB だけから、元のデータと同じ物が作れるかを見比べる(違いがあれば失敗にする)
@@ -17,6 +19,7 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const { execFileSync } = require('child_process');
 
 const HERE = __dirname;
 const startedAt = Date.now();
@@ -36,8 +39,15 @@ const VERIFY = plainArgs[1] === 'verify';
 // データのフォルダ(区切りは「/」にそろえる。DB の meta.files には、このフォルダからの相対の名前を入れる)
 const ROOT = rootArg !== null ? path.resolve(rootArg).replace(/\\/g, '/') : 'D:/PoEData';
 const TOKEN = process.env.GITHUB_TOKEN || '';
-// ページが読むアドレス → データのフォルダの中の同じファイル(長い物から順に当てる)
+// ページが読むアドレス → データのフォルダの中の同じファイル(長い物から順に当てる)。
+// 4つ目は、手元のデータに無い時に、そのタグの物を git で読む置き場所(PoB の Version ごとのファイルだけ)
 const URL_MAP = [
+  // PoB のデータの公開ページの一覧のページ(タイトルに、書き出した PoB の Version がある)。git の置き場所には入っていないので、
+  // 取得の道具(update_poedata.sh)が別のフォルダに置く(2026-12-12)
+  ['https://repoe-fork.github.io/pob-data/poe1/index.html', ROOT + '/repoe-pob-data-pages/poe1/index.html', 'repoe-pob-data-pages'],
+  ['https://repoe-fork.github.io/pob-data/poe2/index.html', ROOT + '/repoe-pob-data-pages/poe2/index.html', 'repoe-pob-data-pages'],
+  ['https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/', ROOT + '/pob-poe2-at/', 'pob-poe2', 'pob-poe2'],
+  ['https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding/', ROOT + '/pob-poe1-at/', 'pob-poe1', 'pob-poe1'],
   ['https://repoe-fork.github.io/pob-data/', ROOT + '/repoe-pob-data/pob-data/', 'repoe-pob-data'],
   ['https://repoe-fork.github.io/poe2/', ROOT + '/repoe-poe2/data/', 'repoe-poe2'],
   ['https://repoe-fork.github.io/', ROOT + '/repoe-poe1/data/', 'repoe-poe1'],
@@ -67,8 +77,20 @@ const realFetch = globalThis.fetch;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function localOf(url) {
-  for (const [p, dir, repo] of URL_MAP) if (url.startsWith(p)) return { file: dir + decodeURIComponent(url.slice(p.length).split('?')[0]), repo };
+  for (const [p, dir, repo, gitDir] of URL_MAP) if (url.startsWith(p)) {
+    const rest = decodeURIComponent(url.slice(p.length).split('?')[0]);
+    return { file: dir + rest, repo, git: gitDir ? { dir: ROOT + '/' + gitDir, rest } : null };
+  }
   return null;
+}
+// 手元のデータに無い PoB の Version ごとのファイルを、PoB の git の置き場所から、そのタグの物で読む(「v0.25.0/src/Data/Global.lua」の形)。
+// 読めない時(タグやファイルが無い・git の置き場所が無い)は null
+function gitShow(g) {
+  const i = g.rest.indexOf('/'), ref = g.rest.slice(0, i), file = g.rest.slice(i + 1);
+  if (i < 0 || !/^v\d+(?:\.\d+)+$/.test(ref) || !/^[\w.\/-]+$/.test(file) || file.split('/').includes('..') || !fs.existsSync(g.dir + '/.git')) return null;
+  try {
+    return execFileSync('git', ['-C', g.dir, 'show', ref + ':' + file], { maxBuffer: 256 * 1048576, stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch (e) { return null; }
 }
 // 取得元から1つのファイルを取得して、データのフォルダに置く。通信の失敗・混雑(5xx・429 など)は、間を空けて5回まで試す。
 // 無い(404・410)時は、試し直さない(ページと同じく、次のアドレスを読みに行くことがあるため)
@@ -113,7 +135,12 @@ globalThis.fetch = async (input) => {
     }
     netErrors.delete(loc.file);
   }
-  if (!fs.existsSync(loc.file)) { missing.add(url); notFound.add(loc.file); return new Response('', { status: 404 }); }
+  if (!fs.existsSync(loc.file)) {
+    const buf = !NET && loc.git ? gitShow(loc.git) : null;
+    if (!buf) { missing.add(url); notFound.add(loc.file); return new Response('', { status: 404 }); }
+    readFiles.set(loc.file, loc.repo);
+    return new Response(buf, { status: 200 });
+  }
   readFiles.set(loc.file, loc.repo);
   return new Response(fs.readFileSync(loc.file), { status: 200 });
 };

@@ -25,6 +25,9 @@ const REPOE1 = 'https://repoe-fork.github.io/';
 const DTYPES = ['physical', 'fire', 'cold', 'lightning', 'chaos'];
 const ELEMENTAL_TYPES = ['fire', 'cold', 'lightning'];
 const DMG_AIL = ['bleed', 'ignite', 'poison'];
+// ヒットするスキルの種類(ActiveSkillType の名前)。POE2 1.0 で、Damage が Hit に名前を変えた(2026-12-12。POE1 の表は Damage だけ)
+const HIT_TYPES = ['Damage', 'Hit'];
+const hasHitType = set => HIT_TYPES.some(t => set.has(t));
 
 // ---- POE2 ----
 const AIL7 = ['poison', 'bleed', 'ignite', 'chill', 'freeze', 'shock', 'electrocute'];
@@ -374,7 +377,8 @@ function statSetsOf(v) {
       const p = (first.stats || []).find(x => x && x.id === id);
       return p ? p.value : (s ? s.value : undefined);
     };
-    const ids = new Set((st.stats || []).map(s => s.id));
+    // id の無い値(POE2 1.0 の skills.json にある {"type":"float"} など)は入れない
+    const ids = new Set((st.stats || []).filter(s => s && s.id).map(s => s.id));
     for (const s of first.stats || []) if (s && s.id) ids.add(s.id);
     out.push({ set: ss.id, ids: [...ids], valueOf, text: st.stat_text || {}, label: ss.label });
   }
@@ -453,14 +457,14 @@ function supportFacts(v, moreGes, names) {
 }
 // サポートが足すスキルの種類(DB の added)から決まる、スキルが新しく与えるダメージと状態異常(赤字が減る側)。
 // 継続ダメージの種類(DamageOverTime)は、種類の分からない継続ダメージ。燃焼(CausesBurning)は火の継続ダメージ。
-// ダメージの種類(Damage)は、一緒に足す元素などの種類のヒット(無い時は、継続ダメージを足さない時だけ、種類の分からないダメージ)。
+// ダメージの種類(Damage。POE2 1.0 からは Hit)は、一緒に足す元素などの種類のヒット(無い時は、継続ダメージを足さない時だけ、種類の分からないダメージ)。
 // 冷却する領域(NonHitChill・ChillingArea)は、冷却を付与する
 function addedFacts(added) {
   const a = new Set(added || []), o = { hit: [], dot: [], dotUnknown: false, unknown: false, give: [] };
   const el = ['Physical', 'Fire', 'Cold', 'Lightning', 'Chaos'].filter(t => a.has(t)).map(t => t.toLowerCase());
   if (a.has('DamageOverTime')) o.dotUnknown = true;
   if (a.has('CausesBurning')) o.dot.push('fire');
-  if (a.has('Damage') || a.has('Attack')) { if (el.length) o.hit.push(...el); else if (!a.has('DamageOverTime')) o.unknown = true; }
+  if (hasHitType(a) || a.has('Attack')) { if (el.length) o.hit.push(...el); else if (!a.has('DamageOverTime')) o.unknown = true; }
   if (a.has('NonHitChill') || a.has('ChillingArea')) o.give.push('chill');
   return o;
 }
@@ -529,12 +533,12 @@ function partFacts(v) {
     if (s.noDamage && !s.hitStat && !s.dotStat) continue;   // このまとまりは、ダメージを与えない
     // アタックは、武器の物理ダメージ(このまとまりで 100% 変換する物は除く)。スキルの種類の印(Fire など)は、全部のまとまりに入れる
     if (types.has('Attack') && s.conv < 100) s.hit.add('physical');
-    if (s.hit.size || s.hitStat || types.has('Attack') || types.has('Damage')) skillTypes.forEach(t => s.hit.add(t));
-    if (!s.hit.size && !s.dot.size && !s.dotUnknown && !(types.has('Damage') || s.hitStat || s.dotStat)) continue;
+    if (s.hit.size || s.hitStat || types.has('Attack') || hasHitType(types)) skillTypes.forEach(t => s.hit.add(t));
+    if (!s.hit.size && !s.dot.size && !s.dotUnknown && !(hasHitType(types) || s.hitStat || s.dotStat)) continue;
     anyDamageSet = true;
     s.hit.forEach(t => f.hit.add(t)); s.dot.forEach(t => f.dot.add(t)); if (s.dotUnknown) f.dotUnknown = true;
   }
-  if (!anySet) { skillTypes.forEach(t => f.hit.add(t)); if (types.has('Attack')) f.hit.add('physical'); anyDamageSet = f.hit.size > 0 || types.has('Damage'); }
+  if (!anySet) { skillTypes.forEach(t => f.hit.add(t)); if (types.has('Attack')) f.hit.add('physical'); anyDamageSet = f.hit.size > 0 || hasHitType(types); }
   // スキルの種類から決まる物(POE1)
   for (const [t, list] of Object.entries(G.typeGive)) if (types.has(t)) list.forEach(x => f.give.add(x));
   for (const [t, list] of Object.entries(G.typeDot)) if (types.has(t)) { list.forEach(x => f.dot.add(x)); anyDamageSet = true; }
