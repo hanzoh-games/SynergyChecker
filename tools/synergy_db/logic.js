@@ -5,6 +5,7 @@
 //   詳細を読む所(loadDetailsPoe1・loadDetailsPoe2)が返す物に、DB を作る時に使う物(gemOf・calcUnits・byGe・dt)を足した。
 //   2026-12-12(POE2 1.0 に合わせた): PoB の対応表の種類の番号を、PoB の Global.lua で読む(pobSkillTypes)。
 //   スキルの種類の Hit・TriggeredByTrap も見る(skillCfg。ページの skillCfg も、Synergy Checker のセッションが同じに直した)。
+//   サポートを付けられるかの判定を、ページと同じ形にした(partsWith の by・byMinion と fitsIn。POE2 1.0 の刃噴出のため。ページから写した)。
 "use strict";
 // 開いた時に、利用者のブラウザが公開データを取ってくる(データはこのファイルに入れない)
 const DAT = "https://raw.githubusercontent.com/repoe-fork/dat-export/develop/current/";
@@ -202,21 +203,37 @@ function canSupport(sup, skill) {
   return (skill.parts || [skill]).some(p => fitsPart(sup, p));
 }
 // 付けたサポートが足すスキルの種類(データの added_types)を入れた、スキルの種類。
-// PoB と同じく、付けられるサポートが足す種類を、付けられるサポートが増えなくなるまでくり返し足す
+// PoB と同じく、付けられるサポートが足す種類を、付けられるサポートが増えなくなるまでくり返し足す。
+// by・byMinion: サポートが足した種類と、その種類を足したサポート(元からある種類は入れない。下の fitsIn で使う)
 function partsWith(skill, sups) {
-  const parts = (skill.parts || [skill]).map(p => ({ types: new Set(p.types), minionTypes: new Set(p.minionTypes) }));
+  const parts = (skill.parts || [skill]).map(p => ({ types: new Set(p.types), minionTypes: new Set(p.minionTypes), by: new Map(), byMinion: new Map() }));
+  const add = (set, by, t, s) => { if (!set.has(t)) { set.add(t); by.set(t, new Set([s])); } else if (by.has(t)) by.get(t).add(s); };
   const done = new Set();
   for (let grew = true; grew;) {
     grew = false;
     for (const s of sups) if (!done.has(s) && parts.some(p => fitsPart(s, p))) {
       done.add(s); grew = true;
-      for (const p of parts) { for (const t of s.added || []) p.types.add(t); for (const t of s.addedMinion || []) p.minionTypes.add(t); }
+      for (const p of parts) { for (const t of s.added || []) add(p.types, p.by, t, s); for (const t of s.addedMinion || []) add(p.minionTypes, p.byMinion, t, s); }
     }
   }
   return parts;
 }
+// サポートの種類を入れた部分 p に、サポート s を付けられるか。付けたサポートが足した種類を全部入れた種類で付けられない時は、
+// s 自身だけが足した種類を除いて、もう一度確かめる(自分が足した種類だけで、自分を外さない。ほかのサポートが足した種類は入れたまま)。
+// PoB と違う所(2026-12-12 ユーザー「進めて、直してから送って」): POE2 1.0 の刃噴出は、自分が足す種類(CreatesBuriedBlades)を、
+// 自分の付けられない条件にも入れている。ゲームの説明では、元から埋もれた刃を発動するスキルには付けられない、という意味なので、自分が足した種類では外さない。
+// ほかのサポート(アンリーシュなど)は、自分が足す印(SupportedBy〜)で自分を外さない条件になっているので、1つ目の確かめで付けられる(今までと同じ)
+function fitsIn(s, p) {
+  if (fitsPart(s, p)) return true;
+  const own = by => [...(by || [])].filter(([, who]) => who.size === 1 && who.has(s)).map(([t]) => t);
+  const a = own(p.by), b = own(p.byMinion);
+  if (!a.length && !b.length) return false;
+  const types = new Set(p.types), minionTypes = new Set(p.minionTypes);
+  a.forEach(t => types.delete(t)); b.forEach(t => minionTypes.delete(t));
+  return fitsPart(s, { types, minionTypes });
+}
 // サポートを全部付けた時に、どれも付けられるか(ほかのサポートが足した種類で、付けられなくなる物が無いか)
-const allFit = (skill, sups) => { const parts = partsWith(skill, sups); return sups.every(s => parts.some(p => fitsPart(s, p))); };
+const allFit = (skill, sups) => { const parts = partsWith(skill, sups); return sups.every(s => parts.some(p => fitsIn(s, p))); };
 // 表の「はい・いいえ」の欄(dat-export は 1 か空)
 const isTrue = v => /^(1|true)$/i.test(String(v || ""));
 // 中身の無いスキルジェム(1つ目のスキルに、種類も説明も無い物。例: POE2 の「近日公開」「取り除かれたスキル」)は、一覧に出さない
@@ -2008,7 +2025,7 @@ function poe2Unit(u, ui, dt, sups, items, calc, info) {
   if (!info || !items || !u.canSup) return still([]);
   // このスキルに付けられるサポート: サポートが足す種類を入れた後の種類で判定する
   const part = partsWith({ types: new Set(as.types || []), minionTypes: new Set(as.minion_types || []) }, sups)[0];
-  const on = items.filter(it => fitsPart(it.s, part));
+  const on = items.filter(it => fitsIn(it.s, part));
   if (!on.length) return still(on);
   // ダメージを与えないスキル: 全部の効果のまとまりに、ダメージを与えない印がある物
   const all = def.stat_sets || [], noDamage = all.length > 0 && all.every(ss => statSetValues(ss, lv).get(NO_DAMAGE));
@@ -2065,7 +2082,7 @@ function poe1Unit(u, ui, sups, items, calc, info) {
   if (!info || !items || !u.ok) return still([]);
   // このスキルに付けられるサポート: サポートが足す種類を入れた後の種類で判定する
   const part = partsWith({ types: new Set(types), minionTypes: new Set(as.minion_types || []) }, sups)[0];
-  const on = items.filter(it => fitsPart(it.s, part));
+  const on = items.filter(it => fitsIn(it.s, part));
   if (!on.length) return still(on);
   const cfg = calcCfg(part, ui, info, calc, "poe1", attackRow, !!ofBase, { ...r, noDamage: !!statSetValues(g, lv).get(NO_DAMAGE) });
   const { mods, missed, done } = gatherEffects(calc, cfg, on);
@@ -2366,11 +2383,11 @@ function blockReason(c, main = state.main, sups = state.sups) {
   const next = [...sups, c];
   if (allFit(main, next)) return "";
   // 付けたサポートが足した種類で、このサポートが付けられなくなった時と、このサポートが足す種類で、付けたサポートが付けられなくなる時
-  if (!partsWith(main, sups).some(p => fitsPart(c, p))) {
-    const by = sups.filter(s => !partsWith(main, [s]).some(p => fitsPart(c, p)));
+  if (!partsWith(main, sups).some(p => fitsIn(c, p))) {
+    const by = sups.filter(s => !partsWith(main, [s]).some(p => fitsIn(c, p)));
     return fill(SUP_TYPE_NOTE, (by.length ? by : sups).map(nameOf).join("」「"));
   }
-  const parts = partsWith(main, next), broken = sups.filter(s => !parts.some(p => fitsPart(s, p)));
+  const parts = partsWith(main, next), broken = sups.filter(s => !parts.some(p => fitsIn(s, p)));
   if (broken.length) return fill(SUP_BREAK_NOTE, broken.map(nameOf).join("」「"));
   return sups.length ? fill(SUP_TYPE_NOTE, sups.map(nameOf).join("」「")) : "";
 }
