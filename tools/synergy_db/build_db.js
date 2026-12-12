@@ -42,6 +42,9 @@ const TOKEN = process.env.GITHUB_TOKEN || '';
 // ページが読むアドレス → データのフォルダの中の同じファイル(長い物から順に当てる)。
 // 4つ目は、手元のデータに無い時に、そのタグの物を git で読む置き場所(PoB の Version ごとのファイルだけ)
 const URL_MAP = [
+  // ゲームの Version の記録(logic.js の pobVersion が、go-pob-data のゲームの Version のフォルダを使うかを決めるのに読む。2026-12-12)
+  ['https://raw.githubusercontent.com/repoe-fork/repoe-fork.github.io/master/version.txt', ROOT + '/repoe-poe1/version.txt', 'repoe-poe1'],
+  ['https://raw.githubusercontent.com/repoe-fork/poe2/master/version.txt', ROOT + '/repoe-poe2/version.txt', 'repoe-poe2'],
   // PoB のデータの公開ページの一覧のページ(タイトルに、書き出した PoB の Version がある)。git の置き場所には入っていないので、
   // 取得の道具(update_poedata.sh)が別のフォルダに置く(2026-12-12)
   ['https://repoe-fork.github.io/pob-data/poe1/index.html', ROOT + '/repoe-pob-data-pages/poe1/index.html', 'repoe-pob-data-pages'],
@@ -209,7 +212,11 @@ function finish() {
   () => {
     finish();
     const w = globalThis.__DB.warnings;
-    const gone = [...notFound].filter(f => !readFiles.has(f)).map(f => f.replace(ROOT + '/', '')).sort();
+    // go-pob-data の Version のファイルの一覧(manifest.json)が無いのは、知らせにしない。logic.js の pobVersion が先に試す、
+    // ゲームの Version のフォルダは、go-pob-data がまだ作っていない時がある(その時は、一覧の Version を使う。2026-12-12)。
+    // 一覧の Version の物が無い時は、効果の文の型を読めないので、別の知らせ(detailWarn・fxError)になる
+    const gone = [...notFound].filter(f => !readFiles.has(f)).map(f => f.replace(ROOT + '/', ''))
+      .filter(f => !/^go-pob-data\/data\/[^/]+\/manifest\.json$/.test(f)).sort();
     if (gone.length) w.push('取得元に無かったファイル ' + gone.length + ' 個: ' + gone.join('、'));
     if (unknownUrls.size) w.push('読み替えの表に無いため、読まなかったアドレス ' + unknownUrls.size + ' 個: ' + [...unknownUrls].join('、'));
     if (w.length) { console.log('知らせがあります(DB は書き出しました):\n  ' + w.join('\n  ')); process.exit(3); }

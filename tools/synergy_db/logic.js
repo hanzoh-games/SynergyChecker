@@ -88,6 +88,11 @@ const SOURCES = {
     meta: ["https://data.pob.gg/data/", "https://raw.githubusercontent.com/Vilsol/go-pob-data/main/data/"],     // Version の一覧と、ファイルの一覧
     files: ["https://data.pob.gg/data/", "https://media.githubusercontent.com/media/Vilsol/go-pob-data/main/data/"], // 訳のファイルとゲームの表
     brotli: "https://cdn.jsdelivr.net/gh/google/brotli@v1.2.1/js/decode.min.js",
+    // ゲームの Version(RePoE の記録)。go-pob-data の Version の一覧(meta.json)に、まだ載っていないフォルダを使うかを決めるのに読む(下の pobVersion)
+    gameVersion: {
+      poe1: "https://raw.githubusercontent.com/repoe-fork/repoe-fork.github.io/master/version.txt",
+      poe2: "https://raw.githubusercontent.com/repoe-fork/poe2/master/version.txt",
+    },
   },
 };
 // go-pob-data の訳のファイルの並び方の印。並び方が変わると名前も変わるので、その時は読めない形として知らせる
@@ -361,13 +366,15 @@ async function loadPoe1Ascendancy(s, tagIds, tables) {
 
 // サポートの名前の欄の印(POE2): 「T」+ティア、「LV」+装備条件のレベル(レベル 1 は、ゲームの説明にも出ないので出さない)
 const poe2Badge = x => [x.tier > 0 ? "T" + x.tier : "", x.minLv > 1 ? "LV" + x.minLv : ""].filter(Boolean).join("・");
+// 日本語の文字(ひらがな・カタカナ・漢字)がある文か。ゲームの表の日本語の欄が、訳が無く英語のままの物を見分ける
+const hasJa = s => /[\u3040-\u30ff\u3400-\u9fff]/.test(s || "");
 async function loadPoe2() {
   const s = SOURCES.poe2;
-  const [gems, skillDefs, baseCsv, tagCsv, psText, sgText, ascText, geText, supText, famText, expText] = await Promise.all([
+  const [gems, skillDefs, baseCsv, tagCsv, psText, sgText, ascText, geText, supText, famText, expText, asText] = await Promise.all([
     getJson(s.gems), getJson(s.skills), getText(s.baseItems).catch(() => ""), getText(s.gemTags).catch(() => ""),
     getText(s.passiveSkills).catch(() => ""), getText(s.skillGems).catch(() => ""), getText(s.ascendancy).catch(() => ""),
     getText(s.grantedEffects).catch(() => ""), getText(s.supportGems).catch(() => ""), getText(s.supportFamily).catch(() => ""),
-    getText(s.expedition).catch(() => "")]);
+    getText(s.expedition).catch(() => ""), getText(s.activeSkills).catch(() => "")]);
   // スキルの効果の表: ゲームでサポートを付けられないスキル(表の印)と、行の番号(詳細を出す時にも使う)
   const geRows = geText ? csvObjects(geText) : [];
   const cannot = new Set(geRows.filter(r => isTrue(r.CannotBeSupported)).map(r => r.Id));
@@ -377,6 +384,9 @@ async function loadPoe2() {
   for (const r of baseRows) if (r["Name (Japanese)"]) ja.set(r.Id, plain(r["Name (Japanese)"]));
   const tagJa = {};
   if (tagCsv) for (const r of csvObjects(tagCsv)) if (r["Name (Japanese)"]) tagJa[r.Id] = plain(r["Name (Japanese)"]);
+  // スキルの名前の日本語(スキルの表)。アイテムの名前の日本語の訳がまだ無いスキルジェムに使う(下)
+  const skillJa = new Map();
+  if (asText) for (const r of csvObjects(asText)) { const n = stripSlot(plain(r["DisplayedName (Japanese)"] || "")); if (hasJa(n)) skillJa.set(r.Id, n); }
   // スキルジェムの表: アイテムの Id → 経験値の種類(装備条件のレベルを、詳細を出す時にゲームの表から決める)
   const baseByRow = new Map(baseRows.map(r => [r.rownum, r.Id]));
   const sgRows = sgText ? csvObjects(sgText) : [];
@@ -442,8 +452,11 @@ async function loadPoe2() {
       const p = defs.find(x => x[1].active_skill);
       if (!p || isDevText(p[1].active_skill.description) || isEmptySkill(p[1].active_skill)) continue;
       const more = othersOf(p), acts = more.filter(x => x[1].active_skill);
+      // アイテムの名前の日本語の訳がまだ無いジェム(日本語の名前の欄が英語のままの物。POE2 1.0 で増えた、発動するスキルなどの 13 個)は、
+      // そのジェムの1つ目のスキルの名前の日本語を使う(2026-12-12 ユーザー「進めて」)。スキルの名前にも訳が無い時は、今までどおり
+      const jaName = hasJa(item.ja) ? item.ja : skillJa.get(p[1].active_skill.id) || item.ja;
       // tier・minLv: 装備条件(使い始められるレベル)に使う。ティアはジェムの一番低いレベル
-      const k = { ...item, ge: p[0], def: p[1], asid: p[1].active_skill.id, ...partOf(p[1]), more, expType: expTypeByBase.get(b.id),
+      const k = { ...item, ja: jaName, ge: p[0], def: p[1], asid: p[1].active_skill.id, ...partOf(p[1]), more, expType: expTypeByBase.get(b.id),
         tier: Number(g.crafting_level) || 0, minLv: minLvByBase.get(b.id) || 0 };
       // サポートを付ける先のスキル: ジェムのスキルのうち、ゲームでサポートを付けられる物。1つも無いジェムには、サポートを出さない
       const parts = [p, ...acts].filter(x => !cannot.has(x[0])).map(x => partOf(x[1]));
@@ -1077,8 +1090,16 @@ async function loadDetailsPoe2() {
   const geRowP = loaded ? Promise.resolve(loaded) : getText(s.grantedEffects).then(t => new Map(csvObjects(t).map(r => [r.Id, r.rownum])));
   const textPart = Promise.all([getText(s.activeSkills), geRowP, getText(s.gemEffects)]).then(([asText, geRow, gfText]) => {
     const desc = new Map(), name = new Map(), weapon = new Map();
-    for (const r of csvObjects(asText)) {
-      if (r["Description (Japanese)"]) desc.set(r.Id, plain(r["Description (Japanese)"]));
+    const rows = csvObjects(asText);
+    // 説明の日本語の訳がまだ無い行(日本語の欄が英語のままの行)は、同じ英語の説明を持つ行の訳が1つに決まる時だけ、その訳を使う
+    // (2026-12-12 ユーザー「進めて」。POE2 1.0 の、倒した時に発動するフレッシュチャンク。出血・切り裂きで発動する物には、同じ英語の説明の訳がある)
+    const jaOfEn = new Map();
+    for (const r of rows) if (r.Description && hasJa(r["Description (Japanese)"])) (jaOfEn.get(r.Description) || jaOfEn.set(r.Description, new Set()).get(r.Description)).add(r["Description (Japanese)"]);
+    for (const r of rows) {
+      let d = r["Description (Japanese)"];
+      const tr = jaOfEn.get(r.Description);
+      if (d && !hasJa(d) && tr && tr.size === 1) d = [...tr][0];
+      if (d) desc.set(r.Id, plain(d));
       const n = stripSlot(plain(r["DisplayedName (Japanese)"] || ""));
       if (n) name.set(r.Id, n);
       if (/^\d+$/.test(r.WeaponRequirements || "")) weapon.set(r.Id, r.WeaponRequirements);
@@ -1157,19 +1178,29 @@ async function getBuffer(url) {
 const verParts = v => v.split(".").map(Number);
 const cmpVer = (a, b) => { const x = verParts(a), y = verParts(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
 // go-pob-data の Version の番号で、ゲームを見分ける: 3 以上が POE1、3 より小さい物が POE2(POE2 の正式版 1.0 なども、直さずに読める)。
-// その中で一番新しい物を使う
+// ゲームの Version(RePoE の記録の上2つ。例: 1.0.0.2.4 なら 1.0)のフォルダに日本語の文の型があれば、一覧(meta.json)にまだ載っていなくても、それを使う
+// (効果の文の型を、ほかのデータと同じ Version にするため。2026-12-12 ユーザー「進めて」。POE2 1.0 の文の型は一覧に載る前から置かれていて、
+// 一覧の 0.5 の文の型には 1.0 で増えた効果が無く、その効果の文が英語になっていた)。
+// そのフォルダが無い時(go-pob-data がまだ作っていない時)と、日本語の文の型がまだ無い時は、今までどおり、一覧の中で一番新しい物を使う
 async function pobVersion(game) {
   const meta = await firstOk(SOURCES.pob.meta.map(b => b + "meta.json"), getJson);
-  const major = v => parseInt(v, 10);
-  const ver = (meta.versions || []).filter(v => Number.isFinite(major(v)) && (game === "poe1" ? major(v) >= 3 : major(v) < 3)).sort(cmpVer).pop();
+  const major = v => parseInt(v, 10), ofGame = v => Number.isFinite(major(v)) && (game === "poe1" ? major(v) >= 3 : major(v) < 3);
+  const own = (await getText(SOURCES.pob.gameVersion[game]).catch(() => "")).trim().split(".").slice(0, 2).join(".");
+  if (/^\d+\.\d+$/.test(own) && ofGame(own)) {
+    const man = await firstOk(SOURCES.pob.meta.map(b => b + own + "/manifest.json"), getJson).catch(() => null);
+    if (jpTextsPath(man)) return own;
+  }
+  const ver = (meta.versions || []).filter(ofGame).sort(cmpVer).pop();
   if (!ver) throw new Error((game === "poe1" ? "POE1" : "POE2") + " の Version が見つかりません");
   return ver;
 }
+// go-pob-data の Version のファイルの一覧(manifest.json)にある、日本語の効果の文の型のファイルの場所(無い時は空)
+const jpTextsPath = man => (man && man.translationBundles && man.translationBundles[TR_LAYOUT] && man.translationBundles[TR_LAYOUT].jp) || "";
 // その Version の日本語の効果の文の型(ファイルごとの文の型の集まり)
 async function pobTranslations(ver) {
   const p = SOURCES.pob;
   const [mod, man] = await Promise.all([__importBrotli(p.brotli), firstOk(p.meta.map(b => b + ver + "/manifest.json"), getJson)]);
-  const path = man.translationBundles && man.translationBundles[TR_LAYOUT] && man.translationBundles[TR_LAYOUT].jp;
+  const path = jpTextsPath(man);
   if (!path) throw new Error("効果の文のデータの形が変わりました");
   return decodeTranslations(await firstOk(p.files.map(b => b + ver + "/" + path), getBuffer), mod.BrotliDecode);
 }
@@ -1180,7 +1211,7 @@ async function loadPoe2Translator() {
   const labels = new Map();
   if (labelText) for (const r of csvObjects(labelText)) if (r.Id) labels.set(r.Id, plain(r["Text (Japanese)"] || r.Text));
   const d = makeDescriber(files, handlers);
-  return { describe: d.describe, label: l => Array.isArray(l) ? (labels.get(l[0]) || l[1] || l[0] || "") : "" };
+  return { describe: d.describe, hidden: d.hidden, tableText: d.tableText, label: l => Array.isArray(l) ? (labels.get(l[0]) || l[1] || l[0] || "") : "" };
 }
 // 訳のファイル: brotli で圧縮した msgpack。名前 → [項目の配列, 読み込む別のファイル, 表示しない値]。
 // 項目 = [識別子, 値の id の配列, 未使用, 文の候補の配列]、文の候補 = [未使用, 文の型, 修飾子, 条件の配列, 数値の変換の配列]
@@ -1253,10 +1284,13 @@ function makeDescriber(files, handlerDefs) {
   for (const [name, f] of Object.entries(files)) {
     const byStat = new Map();
     f.descriptors.forEach((d, i) => { d.order = i; for (const id of d.ids) byStat.set(id, d); });
-    index.set(name, { byStat, noDesc: new Set(f.noDescription), includes: f.includes.map(includeName) });
+    // ファイルの名前は、大文字・小文字を区別しない(ゲームのファイルは区別しない。POE2 1.0 のスキュアーは、RePoE の名前が「Skewer」、
+    // go-pob-data の名前が「skewer」で、見つからずに効果の文が英語になっていた。2026-12-12)
+    index.set(name.toLowerCase(), { byStat, noDesc: new Set(f.noDescription), includes: f.includes.map(includeName) });
   }
   const memo = new Map();
   function lookup(fileName, stat, depth = 0, seen = new Set()) {
+    fileName = String(fileName).toLowerCase();
     const key = fileName + "\u0000" + stat;
     if (depth === 0 && memo.has(key)) return memo.get(key);
     let r = null;
@@ -1296,8 +1330,9 @@ function makeDescriber(files, handlerDefs) {
     else { s = roundFixed(n.value, n.precision); if (s.includes(".")) s = s.replace(/0+$/, "").replace(/\.$/, ""); }
     return sign && n.value >= 0 ? "+" + s : s;
   }
-  function renderDesc(desc, values) {
-    const variant = desc.list.find(l => !l.qualifier && l.conditions.every((c, i) => matches(c, values[i] ?? 0)));
+  // table: 表だけに出す文の型(table_only)から選ぶ(下の tableText)
+  function renderDesc(desc, values, table) {
+    const variant = desc.list.find(l => (table ? l.qualifier === "table_only" : !l.qualifier) && l.conditions.every((c, i) => matches(c, values[i] ?? 0)));
     if (!variant) return null;
     const nums = values.map(v => ({ value: v ?? 0, precision: null, fixed: false }));
     for (const h of variant.handlers) {
@@ -1332,7 +1367,19 @@ function makeDescriber(files, handlerDefs) {
     }
     return out.sort((a, b) => (b.depth - a.depth) || (a.order - b.order));
   }
-  return { describe, lookup, includeName };
+  // 値の id の組(ids)が、どれもゲームが表示しない値か(訳のファイルの「表示しない値」)
+  const hidden = (fileName, ids) => ids.every(id => { const r = lookup(fileName, id); return !!(r && r.hidden); });
+  // 普通の文の型がどれも当てはまらず、表だけに出す文の型(table_only)が当てはまる時の文(「名前@値」の「@」は空白にする)。無い時は null。
+  // 普通の文の型が当てはまる時と、ids を全部含む文の型が無い時も null
+  function tableText(fileName, ids, stats) {
+    const r = lookup(fileName, ids[0]);
+    if (!r || r.hidden || !ids.every(id => r.desc.ids.includes(id))) return null;
+    const values = r.desc.ids.map(id => stats.get(id) ?? 0);
+    if (renderDesc(r.desc, values) !== null) return null;
+    const text = renderDesc(r.desc, values, true);
+    return text === null ? null : text.replace(/@/g, " ");
+  }
+  return { describe, lookup, includeName, hidden, tableText };
 }
 // 文の中の書き方を外す: [Key|文字] → 文字、[Key] → Key、<tag>{文字} → 文字。改行で行を分ける
 function trLines(text) {
@@ -1439,13 +1486,21 @@ function poe2SetProps(ui, ss, lv, opt = {}) {
 function poe2SetLines(dt, ss, lv, keep) {
   const ok = k => !keep || keep(String(k).split("\n"));
   const lines = [], have = new Set();
+  const file = String(ss.translation_file || "").replace(/\.(txt|csd)$/, ""), vals = statSetValues(ss, lv);
   if (dt.tr) {
-    const rows = dt.tr.describe(String(ss.translation_file || "").replace(/\.(txt|csd)$/, ""), statSetValues(ss, lv));
+    const rows = dt.tr.describe(file, vals);
     for (const r of rows) { have.add(r.key); if (ok(r.key)) lines.push(...trLines(r.text)); }
   }
-  // 日本語の訳に無い文だけ、RePoE の英語の文で補う(開発用の [DNT] は出さない)。訳を読めなかった時は、英語の文だけ
+  // 日本語の訳に無い文だけ、RePoE の英語の文で補う(開発用の [DNT] は出さない)。訳を読めなかった時は、英語の文だけ。
+  // 訳のファイルで表示しない値とされている値は、補わない(POE2 1.0 のヘモレッジの「Cannot inflict Bleeding」)。
+  // 日本語の訳に、表だけに出す文の型しか当てはまらない時は、英語の文の代わりに、その文を出す(POE2 1.0 のシージカスケード。2026-12-12 ユーザー「進めて」)
   const en = Object.assign({}, (ss.static && ss.static.stat_text) || {}, ((ss.per_level || {})[lv] || {}).stat_text || {});
-  if (dt.tr || keep) for (const [k, t] of Object.entries(en)) if (t && !have.has(k) && !/\[DNT/i.test(t) && ok(k)) lines.push(...trLines(t));
+  if (dt.tr || keep) for (const [k, t] of Object.entries(en)) {
+    if (!t || have.has(k) || /\[DNT/i.test(t) || !ok(k)) continue;
+    const ids = String(k).split("\n");
+    if (dt.tr && dt.tr.hidden(file, ids)) continue;
+    lines.push(...trLines((dt.tr && dt.tr.tableText(file, ids, vals)) || t));
+  }
   return lines;
 }
 // ---- サポートを付けた時の数値の変化(フィルターの段の数値と、付けたサポートの「＊」) ----
