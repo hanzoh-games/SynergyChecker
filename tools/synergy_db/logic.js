@@ -46,6 +46,9 @@ const SOURCES = {
   poe2: {
     gems: "https://repoe-fork.github.io/poe2/skill_gems.json",
     skills: "https://repoe-fork.github.io/poe2/skills.json",
+    // 効果の文の日本語(同じ作りの skills.json の日本語の物)。go-pob-data の日本語の文の型が無い効果に使う(詳細を出す時に読む)。
+    // 取得元に無い時は、知らせずに英語の文で補う(loadDetailsPoe2)
+    skillsJa: "https://repoe-fork.github.io/poe2/Japanese/skills.json",
     baseItems: DAT + "poe2/heuristics/csv/BaseItemTypes.csv",
     gemTags: DAT + "poe2/heuristics/csv/GemTags.csv",
     passiveSkills: DAT + "poe2/heuristics/csv/PassiveSkills.csv",   // アセンダンシーの点がくれるスキル
@@ -1146,16 +1149,31 @@ async function loadDetailsPoe2() {
     for (const r of csvObjects(t)) { const lv = +r.Level, cur = low.get(r.GrantedEffect); if (!cur || lv < cur[0]) low.set(r.GrantedEffect, [lv, +r.ActorLevel || 0]); }
     return x => { const v = x.ge ? low.get(geRow.get(x.ge)) : null; return v ? v[1] : 0; };
   });
-  const [tp, fp, up, rp, lp] = await Promise.allSettled([textPart, loadPoe2Translator(), loadUiText(s), reqPart, lvPart]);
+  // 効果の文の日本語(RePoE の日本語の skills.json)。go-pob-data の日本語の文の型が無い効果に、英語の文の代わりに使う(2026-12-22 ユーザー「進めて」)。
+  // 一覧を作った時の英語の効果のまとまり → 同じスキルの、同じ順の日本語の効果のまとまり(英語と日本語のファイルは、文のほかは同じ作り)
+  const jaPart = getJson(s.skillsJa).then(ja => {
+    const map = new Map(), c = cache.poe2;
+    if (c) for (const x of [...c.skills, ...c.supports]) for (const [ge, d] of [[x.ge, x.def], ...(x.more || [])]) {
+      const js = (ja[ge] && ja[ge].stat_sets) || [];
+      ((d && d.stat_sets) || []).forEach((ss, i) => { if (js[i] && js[i].translation_file === ss.translation_file) map.set(ss, js[i]); });
+    }
+    return map;
+  });
+  const [tp, fp, up, rp, lp, jp] = await Promise.allSettled([textPart, loadPoe2Translator(), loadUiText(s), reqPart, lvPart, jaPart]);
   if (tp.status === "rejected" && fp.status === "rejected") throw tp.reason;
   const val = p => p.status === "fulfilled" ? p.value : null, msg = p => p.status === "rejected" ? String(p.reason && p.reason.message || p.reason) : "";
-  const dt = { tr: val(fp), ui: val(up), txt: val(tp), req: val(rp) };
+  const dt = { tr: val(fp), ui: val(up), txt: val(tp), req: val(rp), ja: val(jp) };
+  // 効果の文の日本語のファイルが取得元に無い時(404・410)は、知らせを出さずに、今までどおり英語の文で補う。RePoE は、2026-05-30 から 12-22 まで、
+  // このファイルを置いていなかった。無い間も DB の自動更新を止めないため(2026-12-22 ユーザー「進めて」(管理セッション))。
+  // 有るのに読めない時(中身が壊れているなど)は、知らせる。getJson の誤りの文は「アドレス (状態の番号)」
+  const jaGone = jp.status === "rejected" && / \((?:404|410)\)$/.test(msg(jp));
   return {
     text: dt.txt ? dt.txt.text : () => "",
     effects: x => dt.tr || dt.ui ? poe2Blocks(x, dt) : null,
     fxError: msg(fp),
     warn: () => [uiWarn(dt.ui, up.status === "rejected" ? up.reason : null), rp.status === "rejected" ? "装備条件を読み込めませんでした(" + msg(rp) + ")" : "",
-      lp.status === "rejected" ? "装備条件のレベルの一部を読み込めませんでした(" + msg(lp) + ")" : ""].filter(Boolean).join(" "),
+      lp.status === "rejected" ? "装備条件のレベルの一部を読み込めませんでした(" + msg(lp) + ")" : "",
+      jp.status === "rejected" && !jaGone ? "効果の文の日本語の訳を読み込めなかったため、一部の効果の文が英語で表示されます(" + msg(jp) + ")" : ""].filter(Boolean).join(" "),
     // サポートの名前の欄の印と、詳細の装備条件のレベル: MinLevelReq と ActorLevel の大きい方
     badge: x => { const a = lp.status === "fulfilled" ? lp.value(x) : 0; if (a > (x.minLv || 0)) x.minLv = a; return poe2Badge(x); },
     ui: dt.ui,
@@ -1494,14 +1512,24 @@ function poe2SetLines(dt, ss, lv, keep) {
   // 日本語の訳に無い文だけ、RePoE の英語の文で補う(開発用の [DNT] は出さない)。訳を読めなかった時は、英語の文だけ。
   // 訳のファイルで表示しない値とされている値は、補わない(POE2 1.0 のヘモレッジの「Cannot inflict Bleeding」)。
   // 日本語の訳に、表だけに出す文の型しか当てはまらない時は、英語の文の代わりに、その文を出す(POE2 1.0 のシージカスケード。2026-12-12 ユーザー「進めて」)
+  // それも無い時は、RePoE の日本語の skills.json の同じ効果の文を、英語の文の代わりに出す(2026-12-22 ユーザー「進めて」)。
+  // 値(値の id と数)が英語のファイルと同じ時だけ使う(日本語のファイルだけが古い時に、違う数の文を出さないため)
   const en = Object.assign({}, (ss.static && ss.static.stat_text) || {}, ((ss.per_level || {})[lv] || {}).stat_text || {});
+  const jss = dt.ja && dt.ja.get(ss);
+  const ja = jss && sameSetValues(ss, jss, lv) ? Object.assign({}, (jss.static && jss.static.stat_text) || {}, ((jss.per_level || {})[lv] || {}).stat_text || {}) : {};
   if (dt.tr || keep) for (const [k, t] of Object.entries(en)) {
     if (!t || have.has(k) || /\[DNT/i.test(t) || !ok(k)) continue;
     const ids = String(k).split("\n");
     if (dt.tr && dt.tr.hidden(file, ids)) continue;
-    lines.push(...trLines((dt.tr && dt.tr.tableText(file, ids, vals)) || t));
+    const j = ja[k];
+    lines.push(...trLines((dt.tr && dt.tr.tableText(file, ids, vals)) || (hasJa(j) && !isDevText(j) ? j : t)));
   }
   return lines;
+}
+// 2つの効果のまとまりの値(決まった値と、そのレベルの値の id と数)が同じか
+function sameSetValues(a, b, lv) {
+  const v = x => JSON.stringify([(x.static && x.static.stats) || [], (((x.per_level || {})[lv]) || {}).stats || []]);
+  return v(a) === v(b);
 }
 // ---- サポートを付けた時の数値の変化(フィルターの段の数値と、付けたサポートの「＊」) ----
 // 表示する時に、メインスキルの値に、付けたサポートの効果の値を当てはめる(値は全部データから取る)。

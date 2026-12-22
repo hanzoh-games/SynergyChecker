@@ -214,9 +214,11 @@ function finish() {
     const w = globalThis.__DB.warnings;
     // go-pob-data の Version のファイルの一覧(manifest.json)が無いのは、知らせにしない。logic.js の pobVersion が先に試す、
     // ゲームの Version のフォルダは、go-pob-data がまだ作っていない時がある(その時は、一覧の Version を使う。2026-12-12)。
-    // 一覧の Version の物が無い時は、効果の文の型を読めないので、別の知らせ(detailWarn・fxError)になる
+    // 一覧の Version の物が無い時は、効果の文の型を読めないので、別の知らせ(detailWarn・fxError)になる。
+    // RePoE の POE2 の日本語の skills.json(効果の文の日本語)が無いのも、知らせにしない。取得元に無い時期があった(2026-05-30 から 12-22 まで)。
+    // 無い時は、logic.js が今までどおり英語の文で補う(2026-12-22 ユーザー「進めて」(管理セッション))
     const gone = [...notFound].filter(f => !readFiles.has(f)).map(f => f.replace(ROOT + '/', ''))
-      .filter(f => !/^go-pob-data\/data\/[^/]+\/manifest\.json$/.test(f)).sort();
+      .filter(f => !/^go-pob-data\/data\/[^/]+\/manifest\.json$/.test(f) && f !== 'repoe-poe2/data/Japanese/skills.json').sort();
     if (gone.length) w.push('取得元に無かったファイル ' + gone.length + ' 個: ' + gone.join('、'));
     if (unknownUrls.size) w.push('読み替えの表に無いため、読まなかったアドレス ' + unknownUrls.size + ' 個: ' + [...unknownUrls].join('、'));
     if (w.length) { console.log('知らせがあります(DB は書き出しました):\n  ' + w.join('\n  ')); process.exit(3); }
