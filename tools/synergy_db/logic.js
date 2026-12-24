@@ -187,8 +187,12 @@ function csvObjects(t) {
   return rows.slice(1).map(r => Object.fromEntries(h.map((k, i) => [k, r[i]])));
 }
 const numList = s => String(s || "").replace(/[\[\]\s]/g, "").split(",").filter(Boolean).map(Number);
-// 「[Fire|火]」のような書き方を「火」にする
-const plain = s => String(s || "").replace(/\[([^\]|]*)\|([^\]]*)\]/g, "$2").replace(/\[([^\]]*)\]/g, "$1").trim();
+// ゲームの文の、括弧が欠けた書き方の印も外して、言葉だけを残す(2026-12-25 ユーザー「進めて」)。
+// 例: 「[Return|回帰または[Chain|連鎖]する」(閉じる括弧の欠け)→「回帰または連鎖する」、
+//     「]MartialWeapon|マーシャル武器]」(開く括弧の向きの誤り)→「マーシャル武器」。正しい形の印を外した後に使う
+const brokenMarkup = s => s.replace(/\]?\b([A-Za-z][A-Za-z0-9]*)\|([^\][|]*)\]/g, "$2").replace(/\[[A-Za-z][A-Za-z0-9]*\|/g, "");
+// 「[Fire|火]」のような書き方を「火」にする(括弧の中に括弧を含む物は、正しい形として扱わない)
+const plain = s => brokenMarkup(String(s || "").replace(/\[([^\][|]*)\|([^\][]*)\]/g, "$2").replace(/\[([^\][|]*)\]/g, "$1")).trim();
 // 名前の中の差し込みの印(例: 「コンパニオン：{0}」の「：{0}」)は外す
 const stripSlot = t => String(t || "").replace(/[:：]?\s*\{\d*\}/g, "").trim();
 // スキルの名前の中の、サポートを付けたスキルの種類の印(例: 「マナフレア (<<support_context_spell>>)」の「<<support_context_spell>>」)は、
@@ -1402,11 +1406,11 @@ function makeDescriber(files, handlerDefs) {
   }
   return { describe, lookup, includeName, hidden, tableText };
 }
-// 文の中の書き方を外す: [Key|文字] → 文字、[Key] → Key、<tag>{文字} → 文字。改行で行を分ける
+// 文の中の書き方を外す: [Key|文字] → 文字、[Key] → Key、<tag>{文字} → 文字。括弧が欠けた印も外す(上の brokenMarkup)。改行で行を分ける
 function trLines(text) {
   let s = String(text || "");
   for (let k = 0; k < 5; k++) { const t = s.replace(/<[^<>{}]+>\{([^{}]*)\}/g, "$1"); if (t === s) break; s = t; }
-  s = s.replace(/\[([^\[\]|]+)\|([^\[\]]+)\]/g, "$2").replace(/\[([^\[\]|]+)\]/g, "$1");
+  s = brokenMarkup(s.replace(/\[([^\[\]|]+)\|([^\[\]]+)\]/g, "$2").replace(/\[([^\[\]|]+)\]/g, "$1"));
   return s.split(/\\n|\n/).map(x => x.trim()).filter(Boolean);
 }
 // RePoE の skills.json の効果のまとまり → 値(id → 数)。レベルの値が null の物は、決まった値のまま
