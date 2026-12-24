@@ -191,6 +191,9 @@ const numList = s => String(s || "").replace(/[\[\]\s]/g, "").split(",").filter(
 const plain = s => String(s || "").replace(/\[([^\]|]*)\|([^\]]*)\]/g, "$2").replace(/\[([^\]]*)\]/g, "$1").trim();
 // 名前の中の差し込みの印(例: 「コンパニオン：{0}」の「：{0}」)は外す
 const stripSlot = t => String(t || "").replace(/[:：]?\s*\{\d*\}/g, "").trim();
+// スキルの名前の中の、サポートを付けたスキルの種類の印(例: 「マナフレア (<<support_context_spell>>)」の「<<support_context_spell>>」)は、
+// 同じ名前のタグ(GemTags の spell・attack)の日本語名にする。当てはまるタグが無い印は、そのまま(2026-12-24 ユーザー「進めて」)
+const contextSlot = (t, tagName) => String(t || "").replace(/<<support_context_(\w+)>>/g, (m, k) => (tagName && tagName(k)) || m);
 
 // PoB と同じ判定: 後置記法の式(AND・OR・NOT)を計算し、残った値のどれかが真なら当てはまる
 function typeMatch(expr, types, minionTypes) {
@@ -389,7 +392,7 @@ async function loadPoe2() {
   if (tagCsv) for (const r of csvObjects(tagCsv)) if (r["Name (Japanese)"]) tagJa[r.Id] = plain(r["Name (Japanese)"]);
   // スキルの名前の日本語(スキルの表)。アイテムの名前の日本語の訳がまだ無いスキルジェムに使う(下)
   const skillJa = new Map();
-  if (asText) for (const r of csvObjects(asText)) { const n = stripSlot(plain(r["DisplayedName (Japanese)"] || "")); if (hasJa(n)) skillJa.set(r.Id, n); }
+  if (asText) for (const r of csvObjects(asText)) { const n = contextSlot(stripSlot(plain(r["DisplayedName (Japanese)"] || "")), t => tagJa[t]); if (hasJa(n)) skillJa.set(r.Id, n); }
   // スキルジェムの表: アイテムの Id → 経験値の種類(装備条件のレベルを、詳細を出す時にゲームの表から決める)
   const baseByRow = new Map(baseRows.map(r => [r.rownum, r.Id]));
   const sgRows = sgText ? csvObjects(sgText) : [];
@@ -1103,7 +1106,7 @@ async function loadDetailsPoe2() {
       const tr = jaOfEn.get(r.Description);
       if (d && !hasJa(d) && tr && tr.size === 1) d = [...tr][0];
       if (d) desc.set(r.Id, plain(d));
-      const n = stripSlot(plain(r["DisplayedName (Japanese)"] || ""));
+      const n = contextSlot(stripSlot(plain(r["DisplayedName (Japanese)"] || "")), cache.poe2 && cache.poe2.tagName);
       if (n) name.set(r.Id, n);
       if (/^\d+$/.test(r.WeaponRequirements || "")) weapon.set(r.Id, r.WeaponRequirements);
     }
@@ -1503,12 +1506,11 @@ function poe2SetProps(ui, ss, lv, opt = {}) {
 // 効果のまとまりの効果の文。keep(値の id の一覧) を渡した時は、それが真になる文だけ(数値に入らない効果の文を出す時)
 function poe2SetLines(dt, ss, lv, keep) {
   const ok = k => !keep || keep(String(k).split("\n"));
-  const lines = [], have = new Set();
+  const have = new Set();
   const file = String(ss.translation_file || "").replace(/\.(txt|csd)$/, ""), vals = statSetValues(ss, lv);
-  if (dt.tr) {
-    const rows = dt.tr.describe(file, vals);
-    for (const r of rows) { have.add(r.key); if (ok(r.key)) lines.push(...trLines(r.text)); }
-  }
+  // keep は、前と同じ順(文の型の文の順、次に補う文の順)で呼ぶ(数値に入らない効果の文のまとまりの順を、呼んだ順で決めるため)
+  const rows = dt.tr ? dt.tr.describe(file, vals) : [];
+  const rowOk = rows.map(r => { have.add(r.key); return ok(r.key); });
   // 日本語の訳に無い文だけ、RePoE の英語の文で補う(開発用の [DNT] は出さない)。訳を読めなかった時は、英語の文だけ。
   // 訳のファイルで表示しない値とされている値は、補わない(POE2 1.0 のヘモレッジの「Cannot inflict Bleeding」)。
   // 日本語の訳に、表だけに出す文の型しか当てはまらない時は、英語の文の代わりに、その文を出す(POE2 1.0 のシージカスケード。2026-12-12 ユーザー「進めて」)
@@ -1517,14 +1519,22 @@ function poe2SetLines(dt, ss, lv, keep) {
   const en = Object.assign({}, (ss.static && ss.static.stat_text) || {}, ((ss.per_level || {})[lv] || {}).stat_text || {});
   const jss = dt.ja && dt.ja.get(ss);
   const ja = jss && sameSetValues(ss, jss, lv) ? Object.assign({}, (jss.static && jss.static.stat_text) || {}, ((jss.per_level || {})[lv] || {}).stat_text || {}) : {};
+  const extra = [], covered = new Set();
   if (dt.tr || keep) for (const [k, t] of Object.entries(en)) {
-    if (!t || have.has(k) || /\[DNT/i.test(t) || !ok(k)) continue;
-    const ids = String(k).split("\n");
+    if (!t || have.has(k) || /\[DNT/i.test(t)) continue;
+    const pass = ok(k), ids = String(k).split("\n");
     if (dt.tr && dt.tr.hidden(file, ids)) continue;
+    // 詳細に出す補う文の値(keep で外す文の値も入れる。数値に入らない効果の文も、詳細の文と同じ選び方にするため)
+    ids.forEach(id => covered.add(id));
+    if (!pass) continue;
     const j = ja[k];
-    lines.push(...trLines((dt.tr && dt.tr.tableText(file, ids, vals)) || (hasJa(j) && !isDevText(j) ? j : t)));
+    extra.push(...trLines((dt.tr && dt.tr.tableText(file, ids, vals)) || (hasJa(j) && !isDevText(j) ? j : t)));
   }
-  return lines;
+  // 日本語の訳の文の型(go-pob-data。ゲームの前の Version の物)で作った文のうち、使う値の全部を、上で補った文(RePoE。今のゲームの区切り方)が
+  // 出す物は、出さない(同じ値を2つの文に出さないため。POE2 1.0.1 のヘラルドオブプレイグ。ゲームの説明と同じ区切り方になる)
+  const lines = [];
+  rows.forEach((r, i) => { if (rowOk[i] && !String(r.key).split("\n").every(id => covered.has(id))) lines.push(...trLines(r.text)); });
+  return lines.concat(extra);
 }
 // 2つの効果のまとまりの値(決まった値と、そのレベルの値の id と数)が同じか
 function sameSetValues(a, b, lv) {
