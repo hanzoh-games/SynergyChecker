@@ -79,10 +79,8 @@
   .col li .en { display:block; color:var(--sub); font-size:11px; }
   .col li .tag2 { color:#f0b36a; font-size:11px; margin-left:4px; }
   /* ジェムの色の線(行の左端。DB の color を持つ行だけ。POE1 はスキルとサポート、POE2 はサポートだけ)。赤 = 筋力、緑 = 器用さ、青 = 知力、白 = 能力値の条件なし。
-     緑は、色覚の2型でも赤と明るさで見分けられる明るい緑。付けた行(青い行)では、線の右に暗い線を入れて、青い背景から見分けやすくする
-     (2026-12-10 ユーザーが選んだ案「見分けやすい線」)。
-     線のある行は、左の余白を線の分(3px)だけ詰めて、名前の欄の幅を線の無い行と同じにする。線の分だけ名前の欄が狭くなり、名前や「効果なし」の印が折り返して行が高くならないようにするため
-     (2026-12-10 ユーザー「余白を詰めて進めて」) */
+     緑は、色覚の2型でも赤と明るさで見分けられる明るい緑。付けた行(青い行)では、線の右に暗い線を入れて、青い背景から見分けやすくする(2026-12-10)。
+     線のある行は、左の余白を線の分(3px)だけ詰めて、名前の欄の幅を線の無い行と同じにする。線の分だけ名前の欄が狭くなり、名前や「効果なし」の印が折り返して行が高くならないようにするため(2026-12-10) */
   li.c-r { border-left:3px solid #d9534f; } li.c-g { border-left:3px solid #86d986; } li.c-b { border-left:3px solid #4a90d9; } li.c-w { border-left:3px solid #bbb; }
   .col li.c-r, .col li.c-g, .col li.c-b, .col li.c-w { padding-left:5px; }
   .col li.on.c-r, .col li.on.c-g, .col li.on.c-b, .col li.on.c-w { box-shadow:inset 1px 0 0 #1b1e24; }
@@ -134,7 +132,7 @@
   #pinClose { position:absolute; top:-8px; right:-8px; width:24px; height:24px; padding:0; border-radius:50%; background:#2b2f38; border:1px solid #8a93a6; color:var(--text); font-size:15px; line-height:1; cursor:pointer; }
   #pinClose:hover { background:#3a3f4b; }
   /* DB ボタン(メインスキルの枠の見出しの右と、右クリックで固定した詳細の名前の右。poe2db・poedb のページを、新しいタブで開く)。
-     形と色は MouseoverPassiveViewer の DB ボタンと同じで、小さくした物。見出しの高さは変えない */
+     形と色は Mouseover Detail Viewer の DB ボタンと同じで、小さくした物。見出しの高さは変えない */
   #mainPanel > h2 { position:relative; }
   /* 詳細の文字を選んでコピーした時に、ボタンの「DB」の文字が入らないように、ボタンの中は選べないようにする */
   .dbbtn { position:absolute; right:8px; top:50%; transform:translateY(-50%); width:32px; height:24px; background:#1e160e; border:2px solid #c8a050; border-radius:5px; cursor:pointer; user-select:none; }
@@ -244,9 +242,9 @@ const AST_NOTE = "＊ 数値に入らない効果があります(マウスを乗
 const AST_HEAD = "数値に入らない効果";
 // フィルターの段の数値の下に、数値に入らない効果の文を並べる時の見出し
 const AST_NUM_HEAD = "＊ " + AST_HEAD;
-// 赤字(付けても効果が無いサポート)の印と、上の帯の説明の文(印の後ろに続ける。2026-12-10 ユーザーの文のまま)
+// 赤字(付けても効果が無いサポート)の印と、上の帯の説明の文(印の後ろに続ける。2026-12-10)
 const RED_LEGEND = "は、メインスキルと直接シナジーの効果はありません。装備品やパッシブスキルを確認してください。";
-// 赤字にするかは、理由の文が作れるかで決める。理由の文は、画面に出さない(2026-12-10 ユーザー「マウスオーバーした時の表示はどこかで一箇所表示しておけば良い。くどい。」)。
+// 赤字にするかは、理由の文が作れるかで決める。理由の文は、画面に出さない(2026-12-10)。
 // 理由の文は「(このスキルでは|このスキルと付けたサポートでは) + 足りない物 + ため、効果がありません。」。足りない物の名前は DB の red.names(ゲームの言葉の表)。
 // サポート自身が条件の状態異常を付与できなくする時は「このサポートを付けると、〜を付与できなくなるため、効果がありません。」。
 // 武器などで補える時と、敵に付いた状態異常が条件のサポート(ほかのスキルが付与した物でも効く)は、決め方の断り書きを足す
@@ -277,13 +275,13 @@ const DB_SITES = { poe1: { name: "poedb", url: "https://poedb.tw/jp/" }, poe2: {
 const DB_OPEN = "{0} で開く";
 // DB ボタンにマウスを乗せた時の説明の頭(「「名前」を poe2db で開く」)
 const DB_ONE = "「{0}」を ";
-// DB ボタンの絵(MouseoverPassiveViewer の DB ボタンと同じ形と色の、円柱に「DB」。小さくしても読めるように、文字を大きくした)
+// DB ボタンの絵(Mouseover Detail Viewer の DB ボタンと同じ形と色の、円柱に「DB」。小さくしても読めるように、文字を大きくした)
 const DB_ICON = '<svg viewBox="0 0 60 52" aria-hidden="true"><path d="M8,10 L8,42 A22,6 0 0 0 52,42 L52,10" fill="#3a2a16" stroke="#e0b860" stroke-width="3"/>' +
   '<ellipse cx="30" cy="10" rx="22" ry="6" fill="#5a4220" stroke="#e0b860" stroke-width="3"/>' +
   '<text x="30" y="41" fill="#ffe08a" font-size="27" font-weight="bold" font-family="sans-serif" text-anchor="middle">DB</text></svg>';
 // 右クリックで固定した詳細の「×」の説明
 const PIN_CLOSE = "閉じる";
-// お気に入り(2026-12-10 ユーザー「最後にお気に入り登録を作りたい。…」「ファイルの保存をつけて、進めて」。仕様書.md「お気に入り」)。
+// お気に入り(2026-12-10。仕様書.md「お気に入り」)。
 // このブラウザに保存する(鍵 sgf.favorites)。名前は 40 文字まで
 const FAV_KEY = "sgf.favorites", FAV_NAME_MAX = 40;
 const FAV_GAMES = { poe1: "POE1", poe2: "POE2" };
@@ -352,7 +350,7 @@ function partsWith(skill, sups) {
 }
 // サポートの種類を入れた部分 p に、サポート s を付けられるか。付けたサポートが足した種類を全部入れた種類で付けられない時は、
 // s 自身だけが足した種類を除いて、もう一度確かめる(自分が足した種類だけで、自分を外さない。ほかのサポートが足した種類は入れたまま)。
-// PoB と違う所(2026-12-12 ユーザー「進めて、直してから送って」): POE2 1.0 の刃噴出は、自分が足す種類(CreatesBuriedBlades)を、
+// PoB と違う所(2026-12-12): POE2 1.0 の刃噴出は、自分が足す種類(CreatesBuriedBlades)を、
 // 自分の付けられない条件にも入れている。ゲームの説明では、元から埋もれた刃を発動するスキルには付けられない、という意味なので、自分が足した種類では外さない。
 // ほかのサポート(アンリーシュなど)は、自分が足す印(SupportedBy〜)で自分を外さない条件になっているので、1つ目の確かめで付けられる(今までと同じ)
 function fitsIn(s, p) {
@@ -401,7 +399,7 @@ function passFilters(skill) {
   const f = $("filter").value.trim().toLowerCase();
   return !f || (nameOf(skill) + " " + skill.en + " " + extra(skill)).toLowerCase().includes(f);
 }
-// サポート内容の検索(2026-12-09 ユーザー「サポートジェムの文言を検索するようにして」): 入力した言葉を、サポートの名前・タグ・説明の文・数値の欄・効果の文
+// サポート内容の検索(2026-12-09): 入力した言葉を、サポートの名前・タグ・説明の文・数値の欄・効果の文
 // (詳細に出す文から、装備条件と「レベル N の値」を除いた物。DB の search)から探す。空白で区切ると、全部の言葉を含む物。全角と半角、大文字と小文字は区別しない
 const normText = t => String(t || "").normalize("NFKC").toLowerCase();
 const supWords = () => normText($("supFilter").value).split(/\s+/).filter(Boolean);
@@ -664,7 +662,7 @@ function labelOf(ui, calc, cands) {
   }
   return "";
 }
-// ダメージの行(2026-12-08 ユーザーが選んだ形: スキルの値にサポートの効果を掛けた値を、1つの行で出す)。PoB の効果の名前 → 行の名前。
+// ダメージの行(スキルの値にサポートの効果を掛けた値を、1つの行で出す。2026-12-08)。PoB の効果の名前 → 行の名前。
 // 種類の無い「ダメージ」は、アタックダメージの行があるスキルではその行に掛け、ほかのスキルでは「ダメージ」の行に出す。
 // 種類ごとの行(物理だけ・火だけの効果がある時に出す)は、種類の無い効果も掛けた値。元素の効果は、火・冷気・雷にも掛かる
 const DAMAGE_ROWS = [["Damage", ["id:DelveUpgradeTabDamageUpgrade"]],
@@ -676,7 +674,7 @@ const ELEMENTAL = new Set(["FireDamage", "ColdDamage", "LightningDamage"]);
 const ATTACK_DAMAGE_ID = "ItemDisplaySkillGemAttackDamageEffectiveness";
 // 継続ダメージの行(継続ダメージだけに効く効果がある時に出す。種類の無いダメージの効果も掛けた値)
 const DOT_LABEL = ["text:Damage Over Time:"];
-// ほかの数値の行(2026-12-08 ユーザーが選んだ形:「数値の枠にも出す」)。names: PoB の効果の名前(minion: ミニオンに付く効果の名前)。
+// ほかの数値の行(数値の枠にも出す。2026-12-08)。names: PoB の効果の名前(minion: ミニオンに付く効果の名前)。
 // type: その行があるスキルの種類(ゲームの表の Id)。その種類を持たないスキルでは、行を出さずに「数値に入らない効果」にする。
 // form: "pct"(100% → 130%)、"sec"(4秒 → 5.2秒。スキルの元の秒数がデータに無い時は pct)、
 // "count"(3 → 5。スキルの元の数がデータに無い時は、サポートが足す数だけを +0 → +2 と出す。start: キャラクターが元から持つ数)
@@ -1063,7 +1061,7 @@ function mergeIds(a, b) {
   });
   return out;
 }
-// ---- スキルごとの数値(2026-12-09 ユーザー「進めて」) ----
+// ---- スキルごとの数値(2026-12-09) ----
 // 数値は、左の枠と同じ区切りで、ジェムが持つ全部のスキルと効果のまとまりの分を出す。それぞれのスキルの数値は、そのスキルに付けられるサポートだけで変える
 // (1つのジェムが2つ以上のスキルを持つ時、サポートは、付けられるスキルにだけ効く)。
 // 1つのスキルの数値の行 [名前, 前, 後, 見出し]。after が無い時(サポートを付けていない時・このスキルに付くサポートが無い時・計算のデータが無い時)は、
@@ -1385,8 +1383,7 @@ function propsTable(rows) {
 // ---- マウスを乗せた時の詳細と、右クリックで固定した詳細 ----
 // 列の行は、スキル・サポートの詳細。付けられないサポートの行(灰色)は、一番上に理由を出す。
 // 左の枠の「付けたサポート」の行は、行の _build で作る(数値に入らない効果の文と、サポートの詳細)。
-// 右クリックした時は、ブラウザのいつものメニュー(コピーなど)を出したまま、同じ詳細を同じ場所に固定して出す。中の文字を選んでコピーできる
-// (2026-12-10 ユーザー「標準の右クリックメニューと、マウスオーバーした時に表示される窓の固定表示をして欲しい。…それをコピペしたいんだよ。」)
+// 右クリックした時は、ブラウザのいつものメニュー(コピーなど)を出したまま、同じ詳細を同じ場所に固定して出す。中の文字を選んでコピーできる(2026-12-10)
 let tipTimer = 0, tipFor = null, tipAnchor = null, tipScroll = 0;
 function tipEnter(li, s) { clearTimeout(tipTimer); tipTimer = setTimeout(() => showTip(li, s), 250); }
 function hideTip() { clearTimeout(tipTimer); tipFor = null; tipAnchor = null; $("tip").hidden = true; }
@@ -1437,15 +1434,14 @@ function pinTip(li, s) {
   pinAnchor = li; pinRect = li.getBoundingClientRect(); pinItem = s; pinUndo = null;
   const body = $("pinBody");
   buildTip(body, li, s);
-  // 名前の右の DB ボタン: この行のスキル・サポートのページを、新しいタブで開く(2026-12-10 ユーザーが選んだ案「固定した詳細の DB」)
+  // 名前の右の DB ボタン: この行のスキル・サポートのページを、新しいタブで開く(2026-12-10)
   const head = body.querySelector(".d-head");
   if (head) { const a = dbButton(document.createElement("a")); setDbButton(a, s); head.appendChild(a); }
   placeTip(body, li, $("pin"));
 }
 // 固定した詳細を閉じる: 「×」・Esc キー(入力欄で入力している時を除く)・ゲームの切り替え・フィルターリセット
 function hidePin() { $("pin").hidden = true; $("pinBody").innerHTML = ""; pinAnchor = null; pinRect = null; pinItem = null; pinUndo = null; }
-// ほかの項目を左クリックで選んだ時(メインスキルを変える時・サポートを付け外しする時)も閉じる。固定した物と同じ物の行では閉じない
-// (2026-12-10 ユーザー「右クリックして出した窓。ほかの項目を左クリックで選択したら消して欲しい。」)。
+// ほかの項目を左クリックで選んだ時(メインスキルを変える時・サポートを付け外しする時)も閉じる。固定した物と同じ物の行では閉じない(2026-12-10)。
 // サポートの行のダブルクリック(単語を選ぶ操作)で、1回目のクリックの付け外しを元に戻した時に、元に戻せるように、中身を残して隠す
 function closePinOnSelect(s) {
   if ($("pin").hidden || s === pinItem) return;
@@ -1466,7 +1462,7 @@ window.addEventListener("resize", () => {
 $("pinClose").textContent = "×"; $("pinClose").title = PIN_CLOSE; $("pinClose").setAttribute("aria-label", PIN_CLOSE);
 $("pinClose").addEventListener("click", hidePin);
 // 行の文字をマウスで選んだ時(押したまま動かした時・行の文字が選ばれている時・ダブルクリックとトリプルクリックの2回目から)は、
-// クリックとして扱わない(2026-12-10 ユーザー「左クリックでは選択で良い」)
+// クリックとして扱わない(2026-12-10)
 let pressAt = null;
 document.addEventListener("mousedown", e => { pressAt = [e.clientX, e.clientY]; }, true);
 function selecting(el, e) {
@@ -1675,7 +1671,7 @@ function blockReason(c, main = state.main, sups = state.sups) {
   return sups.length ? fill(SUP_TYPE_NOTE, sups.map(nameOf).join("」「")) : "";
 }
 
-// ---- 赤字(付けても効果が無いサポート。2026-12-09 ユーザー「進めて」。仕様書.md「赤字」) ----
+// ---- 赤字(付けても効果が無いサポート。2026-12-09。仕様書.md「赤字」) ----
 // サポートが働くのに要る状態異常やダメージの種類を、メインスキルと付けたサポートで起こせない時に、名前を赤字にし、名前の右に「効果なし」の印を付ける。
 // 何が要るか・何を起こせるか(DB の red)は、管理セッションの DB を作る道具が、ゲームのデータから作る。ここでは、付けたサポートの組み合わせで決める。
 // 武器・パッシブ・ほかのスキルから来る物は、無い物として見る。ミニオンを出すスキルと、メタのスキルの部分では、赤字にしない。分からない時は、赤字にしない。
@@ -1877,7 +1873,7 @@ function renderBoard() {
   board.innerHTML = "";
   board.appendChild(skillColumn());
   if (!main) return;
-  // サポートジェムの列: メインスキルのタグの順に並べる。列の中は、ティアの高い順(2026-12-08 ユーザー「サポートジェムのそれぞれの並び順をティアの降順にして」)。
+  // サポートジェムの列: メインスキルのタグの順に並べる。列の中は、ティアの高い順(2026-12-08)。
   // ティアが無い物(POE1 の全部と、POE2 のティアの無い物)は、ティアのある物の後ろ。同じティアの中は名前の順(一覧は名前の順に並べてあり、並べ替えは順を崩さない)
   // サポート内容の検索とサポートの段で絞る(付けたサポートは、絞っても外さない)
   const all = supportsOf(main), sups = all.filter(passSupFilters).sort((a, b) => (b.tier || 0) - (a.tier || 0)), used = new Set();
@@ -1954,8 +1950,7 @@ function addSupHistory(text) {
   renderSupHistory();
 }
 // ---- DB ボタン(メインスキルの枠の見出しの右と、右クリックで固定した詳細の名前の右) ----
-// 2026-12-10 ユーザー「mouseoverpassiveviewerの様にｄｂに飛ばすボタンを取り付けて、選択中のメインスキルやサポートスキルのpoe2dbに飛ばす方法はできる？」。
-// 列の見出しの DB ボタンは外し、固定した詳細に付けた(付けていないサポートも開けるようにするため。ユーザーが選んだ案「固定した詳細の DB」)。
+// 列の見出しの DB ボタンは外し、固定した詳細に付けた(付けていないサポートも開けるようにするため。2026-12-10)。
 // 押すと、そのスキル・サポートのページを開く、ふつうのリンク(新しいタブで開く)。開く物が無い時は出さない
 const dbUrl = s => DB_SITES[state.game].url + encodeURIComponent(s.en.replace(/'/g, "").replace(/ /g, "_"));
 function dbButton(a) {
@@ -1971,7 +1966,7 @@ function setDbButton(a, s) {
 }
 dbButton($("mainDb"));
 
-// ---- お気に入り(2026-12-10 ユーザー「最後にお気に入り登録を作りたい。…」「ファイルの保存をつけて、進めて」。仕様書.md「お気に入り」) ----
+// ---- お気に入り(2026-12-10。仕様書.md「お気に入り」) ----
 // メインスキルと付けたサポート(付けた順)を、名前を付けて、このブラウザに保存する(localStorage)。保存は DB の id で行い、読み出す時に id か ids で探す
 // (日本語名が変わっても読み出せる)。保存の形: [{ game, name, main, sups, names: { main, sups }, at }]
 // (names は、今のデータに無い時に出す、登録した時の名前。at は登録した時刻。一覧は、この時刻の新しい順)

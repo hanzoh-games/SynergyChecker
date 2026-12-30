@@ -1,14 +1,15 @@
-// Synergy Checker の DB を作る道具(2026-12-09 ユーザー「その不満を読み取って、DBを作って」)。
+// Synergy Checker の DB を作る道具(2026-12-09)。
 // ゲームの公開データを読み、logic.js(ページのデータを作る部分を写した物)で、ページと同じ値を作って、ゲームごとに1つの DB のファイルに書き出す。
 // データの読み方は2つ:
-//   手元のデータを読む(初めの形): D:\PoEData(または --root で指定したフォルダ)にある取得元の写しを読む。ネットにはつながない
+//   --root: 指定した手元のデータのフォルダにある、取得元の写しを読む。ネットにはつながない
 //     (ページが読みに行くアドレスを、手元の同じファイルに読み替える)。
 //   --net: 取得元(RePoE・PoB のデータなどの公開サイト)から直接読む。GitHub の上で DB を作り直す時に使う。
-//     読んだファイルは、指定したフォルダに、D:\PoEData と同じ並びで置く(後で --root を付けて確かめる時に、同じデータを読むため)。
+//     読んだファイルは、指定したフォルダに、手元のデータのフォルダと同じ並びで置く(後で --root を付けて確かめる時に、同じデータを読むため)。
 //   PoB の Version(タグ)ごとのファイル(Global.lua)は、--net の時は取得して「pob-poe2-at\<タグ>\…」に置く。
-//     手元のデータ(D:\PoEData)には、この形では無いので、PoB の git の置き場所(pob-poe2・pob-poe1)から、そのタグの物を git で読む(2026-12-12)。
+//     手元のデータのフォルダには、この形では無いので、PoB の git の置き場所(pob-poe2・pob-poe1)から、そのタグの物を git で読む(2026-12-12)。
 // 動かし方(Node 22 以上。この PC では、VS Code の Code.exe を、環境変数 ELECTRON_RUN_AS_NODE=1 を付けて Node として使う):
-//   node build_db.js <出力のフォルダ> [verify] [--net <取得したデータを置くフォルダ> | --root <手元のデータのフォルダ>]
+//   node build_db.js <出力のフォルダ> [verify] (--net <取得したデータを置くフォルダ> | --root <手元のデータのフォルダ>)
+//   --net か --root のどちらかを、必ず付ける(verify の時も。どちらも無い時は、使い方を表示して止まる)
 //   verify を付けると、書き出した DB だけから、元のデータと同じ物が作れるかを見比べる(違いがあれば失敗にする)
 // 終わりの番号: 0 = 書き出した(知らせなし)・確かめで違いなし
 //   1 = 失敗(--net で、通信の失敗で読めないデータがあった時は、DB を書き出さない)
@@ -36,8 +37,14 @@ for (let i = 0; i < args.length; i++) {
 }
 const OUT = plainArgs[0] || path.join(HERE, 'out');
 const VERIFY = plainArgs[1] === 'verify';
+// データのフォルダは、--net か --root で必ず指定する(どちらも無い時は、使い方を表示して止まる。終わりの番号 1)
+if (rootArg === null) {
+  console.error('失敗: --net か --root で、データのフォルダを指定してください');
+  console.error('使い方: node build_db.js <出力のフォルダ> [verify] (--net <取得したデータを置くフォルダ> | --root <手元のデータのフォルダ>)');
+  process.exit(1);
+}
 // データのフォルダ(区切りは「/」にそろえる。DB の meta.files には、このフォルダからの相対の名前を入れる)
-const ROOT = rootArg !== null ? path.resolve(rootArg).replace(/\\/g, '/') : 'D:/PoEData';
+const ROOT = path.resolve(rootArg).replace(/\\/g, '/');
 const TOKEN = process.env.GITHUB_TOKEN || '';
 // ページが読むアドレス → データのフォルダの中の同じファイル(長い物から順に当てる)。
 // 4つ目は、手元のデータに無い時に、そのタグの物を git で読む置き場所(PoB の Version ごとのファイルだけ)
@@ -216,7 +223,7 @@ function finish() {
     // ゲームの Version のフォルダは、go-pob-data がまだ作っていない時がある(その時は、一覧の Version を使う。2026-12-12)。
     // 一覧の Version の物が無い時は、効果の文の型を読めないので、別の知らせ(detailWarn・fxError)になる。
     // RePoE の POE2 の日本語の skills.json(効果の文の日本語)が無いのも、知らせにしない。取得元に無い時期があった(2026-05-30 から 12-22 まで)。
-    // 無い時は、logic.js が今までどおり英語の文で補う(2026-12-22 ユーザー「進めて」(管理セッション))
+    // 無い時は、logic.js が今までどおり英語の文で補う(2026-12-22)
     const gone = [...notFound].filter(f => !readFiles.has(f)).map(f => f.replace(ROOT + '/', ''))
       .filter(f => !/^go-pob-data\/data\/[^/]+\/manifest\.json$/.test(f) && f !== 'repoe-poe2/data/Japanese/skills.json').sort();
     if (gone.length) w.push('取得元に無かったファイル ' + gone.length + ' 個: ' + gone.join('、'));

@@ -150,7 +150,7 @@ const DB_SITES = { poe1: { name: "poedb", url: "https://poedb.tw/jp/" }, poe2: {
 const DB_OPEN = "{0} で開く";
 // フィルターのサポートジェムの段の、リネージュの名前(ゲームのタグの表で読めなかった時だけ使う)
 const LINEAGE_LABEL = "リネージュ";
-// フィルターのサポートジェムの段の、ティアもリネージュも無いサポートの名前(2026-12-09 ユーザー「「無印」というジャンルにして」。ゲームのデータに、これを表す名前は無い)
+// フィルターのサポートジェムの段の、ティアもリネージュも無いサポートの名前(2026-12-09。ゲームのデータに、これを表す名前は無い)
 const NO_MARK_LABEL = "無印";
 
 const $ = id => document.getElementById(id);
@@ -187,7 +187,7 @@ function csvObjects(t) {
   return rows.slice(1).map(r => Object.fromEntries(h.map((k, i) => [k, r[i]])));
 }
 const numList = s => String(s || "").replace(/[\[\]\s]/g, "").split(",").filter(Boolean).map(Number);
-// ゲームの文の、括弧が欠けた書き方の印も外して、言葉だけを残す(2026-12-25 ユーザー「進めて」)。
+// ゲームの文の、括弧が欠けた書き方の印も外して、言葉だけを残す(2026-12-25)。
 // 例: 「[Return|回帰または[Chain|連鎖]する」(閉じる括弧の欠け)→「回帰または連鎖する」、
 //     「]MartialWeapon|マーシャル武器]」(開く括弧の向きの誤り)→「マーシャル武器」。正しい形の印を外した後に使う
 const brokenMarkup = s => s.replace(/\]?\b([A-Za-z][A-Za-z0-9]*)\|([^\][|]*)\]/g, "$2").replace(/\[[A-Za-z][A-Za-z0-9]*\|/g, "");
@@ -196,7 +196,7 @@ const plain = s => brokenMarkup(String(s || "").replace(/\[([^\][|]*)\|([^\][]*)
 // 名前の中の差し込みの印(例: 「コンパニオン：{0}」の「：{0}」)は外す
 const stripSlot = t => String(t || "").replace(/[:：]?\s*\{\d*\}/g, "").trim();
 // スキルの名前の中の、サポートを付けたスキルの種類の印(例: 「マナフレア (<<support_context_spell>>)」の「<<support_context_spell>>」)は、
-// 同じ名前のタグ(GemTags の spell・attack)の日本語名にする。当てはまるタグが無い印は、そのまま(2026-12-24 ユーザー「進めて」)
+// 同じ名前のタグ(GemTags の spell・attack)の日本語名にする。当てはまるタグが無い印は、そのまま(2026-12-24)
 const contextSlot = (t, tagName) => String(t || "").replace(/<<support_context_(\w+)>>/g, (m, k) => (tagName && tagName(k)) || m);
 
 // PoB と同じ判定: 後置記法の式(AND・OR・NOT)を計算し、残った値のどれかが真なら当てはまる
@@ -235,7 +235,7 @@ function partsWith(skill, sups) {
 }
 // サポートの種類を入れた部分 p に、サポート s を付けられるか。付けたサポートが足した種類を全部入れた種類で付けられない時は、
 // s 自身だけが足した種類を除いて、もう一度確かめる(自分が足した種類だけで、自分を外さない。ほかのサポートが足した種類は入れたまま)。
-// PoB と違う所(2026-12-12 ユーザー「進めて、直してから送って」): POE2 1.0 の刃噴出は、自分が足す種類(CreatesBuriedBlades)を、
+// PoB と違う所(2026-12-12): POE2 1.0 の刃噴出は、自分が足す種類(CreatesBuriedBlades)を、
 // 自分の付けられない条件にも入れている。ゲームの説明では、元から埋もれた刃を発動するスキルには付けられない、という意味なので、自分が足した種類では外さない。
 // ほかのサポート(アンリーシュなど)は、自分が足す印(SupportedBy〜)で自分を外さない条件になっているので、1つ目の確かめで付けられる(今までと同じ)
 function fitsIn(s, p) {
@@ -423,7 +423,7 @@ async function loadPoe2() {
     }
   } else ascWarn = "アセンダンシーの名前を読み込めませんでした。";
   if (!geText) ascWarn += "ゲームの表を読み込めなかったため、ゲームではサポートを付けられないスキルにも、サポートが並びます。";
-  // 今のゲームで手に入るサポート(2026-12-09 ユーザー「一緒に進めて」): サポートジェムの原石から作れる物(ティアがある物)、リネージュのサポート、
+  // 今のゲームで手に入るサポート(2026-12-09): サポートジェムの原石から作れる物(ティアがある物)、リネージュのサポート、
   // エクスペディションのレシピで作る物。前の Version で作れなくなった物など(ゲームのファイルに残っている物)は出さない。
   // レシピの表を読めなかった時は、見分けられないので全部出す
   let canGet = null;
@@ -434,7 +434,7 @@ async function loadPoe2() {
     const b = g.base_item;
     if (!b || b.release_state !== "released" || isUnused(b.id, b.display_name)) continue;
     if (isDevText(g.support_text)) continue;
-    // 色: POE2 はサポートジェムだけに入れる(下のサポートの所。2026-12-10 ユーザー「poe2用のサポートジェムだけに（メインスキルはいらない）表示させたい」)。
+    // 色: POE2 はサポートジェムだけに入れる(下のサポートの所。2026-12-10)。
     // メインスキルには入れないので、POE2 には「色」の段が出ない(段はメインスキルの色から作る)
     const item = { id: b.id, en: stripSlot(b.display_name), ja: stripSlot(ja.get(b.id)), tags: g.tags || [], color: null };
     const defs = (g.grants_skills || []).map(n => [n, skillDefs[n]]).filter(p => p[1]);
@@ -463,7 +463,7 @@ async function loadPoe2() {
       if (!p || isDevText(p[1].active_skill.description) || isEmptySkill(p[1].active_skill)) continue;
       const more = othersOf(p), acts = more.filter(x => x[1].active_skill);
       // アイテムの名前の日本語の訳がまだ無いジェム(日本語の名前の欄が英語のままの物。POE2 1.0 で増えた、発動するスキルなどの 13 個)は、
-      // そのジェムの1つ目のスキルの名前の日本語を使う(2026-12-12 ユーザー「進めて」)。スキルの名前にも訳が無い時は、今までどおり
+      // そのジェムの1つ目のスキルの名前の日本語を使う(2026-12-12)。スキルの名前にも訳が無い時は、今までどおり
       const jaName = hasJa(item.ja) ? item.ja : skillJa.get(p[1].active_skill.id) || item.ja;
       // tier・minLv: 装備条件(使い始められるレベル)に使う。ティアはジェムの一番低いレベル
       const k = { ...item, ja: jaName, ge: p[0], def: p[1], asid: p[1].active_skill.id, ...partOf(p[1]), more, expType: expTypeByBase.get(b.id),
@@ -545,10 +545,10 @@ function buildFilterDefs() {
     { id: "source", title: "入手", items: [{ value: "src:gem", label: "ジェム" }, { value: "src:asc", label: "アセンダンシーのスキル(全部)" },
       ...ascList.map(n => ({ value: "asc:" + n, label: n, sub: true }))] },
     { id: "color", title: "色", items: ["r", "g", "b", "w"].filter(c => d.skills.some(s => s.color === c)).map(c => ({ value: "color:" + c, label: COLOR_NAMES[c] })) },
-    // サポートの段(2026-12-09 ユーザー「ティア１~ティア５、リネージュ（lv65)を選択できるように」): サポートジェムの列だけを絞る(スキルの列は絞らない)。
+    // サポートの段(2026-12-09): サポートジェムの列だけを絞る(スキルの列は絞らない)。
     // ティアは、データにある物を全部並べる。POE1 はティアもリネージュも無いので、段を出さない
     // リネージュの名前は、ゲームのタグの表(GemTags の lineage)の名前。読めなかった時は「リネージュ」
-    // 無印(2026-12-09 ユーザー「表示されなくなったらシナジーが探せなくなるでしょ」): ティアもリネージュも無いサポート(今は、エクスペディションのレシピで作る物)。
+    // 無印(2026-12-09): ティアもリネージュも無いサポート(今は、エクスペディションのレシピで作る物)。
     // どのサポートも、この段のどれかで選べるようにする
     { id: "support", title: "サポート", target: "support", items: supItems },
   ].filter(f => f.items.length);
@@ -581,7 +581,7 @@ function passFilters(skill) {
   const f = $("filter").value.trim().toLowerCase();
   return !f || (nameOf(skill) + " " + skill.en + " " + extra(skill)).toLowerCase().includes(f);
 }
-// サポート内容の検索(2026-12-09 ユーザー「サポートジェムの文言を検索するようにして」): 入力した言葉を、サポートの名前・タグ・説明の文・数値の欄・効果の文
+// サポート内容の検索(2026-12-09): 入力した言葉を、サポートの名前・タグ・説明の文・数値の欄・効果の文
 // (詳細に出す文から、装備条件と「レベル N の値」を除いた物)から探す。空白で区切ると、全部の言葉を含む物。全角と半角、大文字と小文字は区別しない
 const normText = t => String(t || "").normalize("NFKC").toLowerCase();
 const supWords = () => normText($("supFilter").value).split(/\s+/).filter(Boolean);
@@ -1102,7 +1102,7 @@ async function loadDetailsPoe2() {
     const desc = new Map(), name = new Map(), weapon = new Map();
     const rows = csvObjects(asText);
     // 説明の日本語の訳がまだ無い行(日本語の欄が英語のままの行)は、同じ英語の説明を持つ行の訳が1つに決まる時だけ、その訳を使う
-    // (2026-12-12 ユーザー「進めて」。POE2 1.0 の、倒した時に発動するフレッシュチャンク。出血・切り裂きで発動する物には、同じ英語の説明の訳がある)
+    // (2026-12-12。POE2 1.0 の、倒した時に発動するフレッシュチャンク。出血・切り裂きで発動する物には、同じ英語の説明の訳がある)
     const jaOfEn = new Map();
     for (const r of rows) if (r.Description && hasJa(r["Description (Japanese)"])) (jaOfEn.get(r.Description) || jaOfEn.set(r.Description, new Set()).get(r.Description)).add(r["Description (Japanese)"]);
     for (const r of rows) {
@@ -1149,14 +1149,14 @@ async function loadDetailsPoe2() {
         },
       };
     });
-  // サポートの装備条件のレベルの補い(2026-12-09 ユーザー「一緒に進めて」): スキルの一番低いレベルの ActorLevel。
+  // サポートの装備条件のレベルの補い(2026-12-09): スキルの一番低いレベルの ActorLevel。
   // MinLevelReq より大きい物だけ使う(今はザロクの反逆だけ。MinLevelReq は 1、ActorLevel は 65)
   const lvPart = Promise.all([getText(s.effectsPerLevel), geRowP]).then(([t, geRow]) => {
     const low = new Map();   // スキルの効果の表の行の番号 → [一番低いレベル, その ActorLevel]
     for (const r of csvObjects(t)) { const lv = +r.Level, cur = low.get(r.GrantedEffect); if (!cur || lv < cur[0]) low.set(r.GrantedEffect, [lv, +r.ActorLevel || 0]); }
     return x => { const v = x.ge ? low.get(geRow.get(x.ge)) : null; return v ? v[1] : 0; };
   });
-  // 効果の文の日本語(RePoE の日本語の skills.json)。go-pob-data の日本語の文の型が無い効果に、英語の文の代わりに使う(2026-12-22 ユーザー「進めて」)。
+  // 効果の文の日本語(RePoE の日本語の skills.json)。go-pob-data の日本語の文の型が無い効果に、英語の文の代わりに使う(2026-12-22)。
   // 一覧を作った時の英語の効果のまとまり → 同じスキルの、同じ順の日本語の効果のまとまり(英語と日本語のファイルは、文のほかは同じ作り)
   const jaPart = getJson(s.skillsJa).then(ja => {
     const map = new Map(), c = cache.poe2;
@@ -1171,7 +1171,7 @@ async function loadDetailsPoe2() {
   const val = p => p.status === "fulfilled" ? p.value : null, msg = p => p.status === "rejected" ? String(p.reason && p.reason.message || p.reason) : "";
   const dt = { tr: val(fp), ui: val(up), txt: val(tp), req: val(rp), ja: val(jp) };
   // 効果の文の日本語のファイルが取得元に無い時(404・410)は、知らせを出さずに、今までどおり英語の文で補う。RePoE は、2026-05-30 から 12-22 まで、
-  // このファイルを置いていなかった。無い間も DB の自動更新を止めないため(2026-12-22 ユーザー「進めて」(管理セッション))。
+  // このファイルを置いていなかった。無い間も DB の自動更新を止めないため(2026-12-22)。
   // 有るのに読めない時(中身が壊れているなど)は、知らせる。getJson の誤りの文は「アドレス (状態の番号)」
   const jaGone = jp.status === "rejected" && / \((?:404|410)\)$/.test(msg(jp));
   return {
@@ -1204,7 +1204,7 @@ const verParts = v => v.split(".").map(Number);
 const cmpVer = (a, b) => { const x = verParts(a), y = verParts(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
 // go-pob-data の Version の番号で、ゲームを見分ける: 3 以上が POE1、3 より小さい物が POE2(POE2 の正式版 1.0 なども、直さずに読める)。
 // ゲームの Version(RePoE の記録の上2つ。例: 1.0.0.2.4 なら 1.0)のフォルダに日本語の文の型があれば、一覧(meta.json)にまだ載っていなくても、それを使う
-// (効果の文の型を、ほかのデータと同じ Version にするため。2026-12-12 ユーザー「進めて」。POE2 1.0 の文の型は一覧に載る前から置かれていて、
+// (効果の文の型を、ほかのデータと同じ Version にするため。2026-12-12。POE2 1.0 の文の型は一覧に載る前から置かれていて、
 // 一覧の 0.5 の文の型には 1.0 で増えた効果が無く、その効果の文が英語になっていた)。
 // そのフォルダが無い時(go-pob-data がまだ作っていない時)と、日本語の文の型がまだ無い時は、今までどおり、一覧の中で一番新しい物を使う
 async function pobVersion(game) {
@@ -1459,7 +1459,7 @@ function poe2Blocks(s, dt) {
   // 「レベル N の値」は、レベルが上がるジェムだけに出す。装備条件は「レベル N の値」とは別に、タグの下に出す
   return { level: levels.length > 1 && cap > 1 ? lv : null, blocks, req: dt.ui ? reqRows(dt.ui, poe2Req(s, dt)) : [] };
 }
-// 装備条件: そのスキル(ジェム)を使い始められる条件(2026-12-08 ユーザー「メインスキルの装備条件。LV９０じゃないぞ」。
+// 装備条件: そのスキル(ジェム)を使い始められる条件(2026-12-08。
 // ジェムをレベル 20 に上げた時の条件は、どのスキルもレベル 90 で、見分けに使えない)。
 // レベル: ジェムの一番低いレベル(ティアがある物はティアと同じレベル、無い物は 1)の、ゲームのレベルの表の値(PoB・poe2db の一番低いレベルの値と同じ)。
 // 表の値が無い物(サポート・レベルが上がらないジェムなど)は、ジェムの最低の装備条件(SkillGems の MinLevelReq。サポートの名前の欄の「LV」と同じ値)。
@@ -1517,8 +1517,8 @@ function poe2SetLines(dt, ss, lv, keep) {
   const rowOk = rows.map(r => { have.add(r.key); return ok(r.key); });
   // 日本語の訳に無い文だけ、RePoE の英語の文で補う(開発用の [DNT] は出さない)。訳を読めなかった時は、英語の文だけ。
   // 訳のファイルで表示しない値とされている値は、補わない(POE2 1.0 のヘモレッジの「Cannot inflict Bleeding」)。
-  // 日本語の訳に、表だけに出す文の型しか当てはまらない時は、英語の文の代わりに、その文を出す(POE2 1.0 のシージカスケード。2026-12-12 ユーザー「進めて」)
-  // それも無い時は、RePoE の日本語の skills.json の同じ効果の文を、英語の文の代わりに出す(2026-12-22 ユーザー「進めて」)。
+  // 日本語の訳に、表だけに出す文の型しか当てはまらない時は、英語の文の代わりに、その文を出す(POE2 1.0 のシージカスケード。2026-12-12)
+  // それも無い時は、RePoE の日本語の skills.json の同じ効果の文を、英語の文の代わりに出す(2026-12-22)。
   // 値(値の id と数)が英語のファイルと同じ時だけ使う(日本語のファイルだけが古い時に、違う数の文を出さないため)
   const en = Object.assign({}, (ss.static && ss.static.stat_text) || {}, ((ss.per_level || {})[lv] || {}).stat_text || {});
   const jss = dt.ja && dt.ja.get(ss);
@@ -1622,7 +1622,7 @@ function labelOf(ui, calc, cands) {
   }
   return "";
 }
-// ダメージの行(2026-12-08 ユーザーが選んだ形: スキルの値にサポートの効果を掛けた値を、1つの行で出す)。PoB の効果の名前 → 行の名前。
+// ダメージの行(スキルの値にサポートの効果を掛けた値を、1つの行で出す。2026-12-08)。PoB の効果の名前 → 行の名前。
 // 種類の無い「ダメージ」は、アタックダメージの行があるスキルではその行に掛け、ほかのスキルでは「ダメージ」の行に出す。
 // 種類ごとの行(物理だけ・火だけの効果がある時に出す)は、種類の無い効果も掛けた値。元素の効果は、火・冷気・雷にも掛かる
 const DAMAGE_ROWS = [["Damage", ["id:DelveUpgradeTabDamageUpgrade"]],
@@ -1634,7 +1634,7 @@ const ELEMENTAL = new Set(["FireDamage", "ColdDamage", "LightningDamage"]);
 const ATTACK_DAMAGE_ID = "ItemDisplaySkillGemAttackDamageEffectiveness";
 // 継続ダメージの行(継続ダメージだけに効く効果がある時に出す。種類の無いダメージの効果も掛けた値)
 const DOT_LABEL = ["text:Damage Over Time:"];
-// ほかの数値の行(2026-12-08 ユーザーが選んだ形:「数値の枠にも出す」)。names: PoB の効果の名前(minion: ミニオンに付く効果の名前)。
+// ほかの数値の行(数値の枠にも出す。2026-12-08)。names: PoB の効果の名前(minion: ミニオンに付く効果の名前)。
 // type: その行があるスキルの種類(ゲームの表の Id)。その種類を持たないスキルでは、行を出さずに「数値に入らない効果」にする。
 // form: "pct"(100% → 130%)、"sec"(4秒 → 5.2秒。スキルの元の秒数がデータに無い時は pct)、
 // "count"(3 → 5。スキルの元の数がデータに無い時は、サポートが足す数だけを +0 → +2 と出す。start: キャラクターが元から持つ数)
@@ -2021,7 +2021,7 @@ function mergeIds(a, b) {
   });
   return out;
 }
-// ---- スキルごとの数値(2026-12-09 ユーザー「進めて」) ----
+// ---- スキルごとの数値(2026-12-09) ----
 // 数値は、左の枠と同じ区切りで、ジェムが持つ全部のスキルと効果のまとまりの分を出す。それぞれのスキルの数値は、そのスキルに付けられるサポートだけで変える
 // (1つのジェムが2つ以上のスキルを持つ時、サポートは、付けられるスキルにだけ効く)。
 // 1つのスキルの数値の行 [名前, 前, 後, 見出し]。after が無い時(サポートを付けていない時・このスキルに付くサポートが無い時・計算のデータが無い時)は、
@@ -2535,7 +2535,7 @@ function renderBoard() {
   board.innerHTML = "";
   board.appendChild(skillColumn());
   if (!main) return;
-  // サポートジェムの列: メインスキルのタグの順に並べる。列の中は、ティアの高い順(2026-12-08 ユーザー「サポートジェムのそれぞれの並び順をティアの降順にして」)。
+  // サポートジェムの列: メインスキルのタグの順に並べる。列の中は、ティアの高い順(2026-12-08)。
   // ティアが無い物(POE1 の全部と、POE2 のティアの無い物)は、ティアのある物の後ろ。同じティアの中は名前の順(一覧は名前の順に並べてあり、並べ替えは順を崩さない)
   // サポート内容の検索とサポートの段で絞る(付けたサポートは、絞っても外さない)
   const all = supportsOf(main), sups = all.filter(passSupFilters).sort((a, b) => (b.tier || 0) - (a.tier || 0)), used = new Set();
@@ -2616,7 +2616,7 @@ function addSupHistory(text) {
   try { localStorage.setItem(SUP_HISTORY_KEY, JSON.stringify([t, ...supHistory().filter(x => x !== t)].slice(0, SUP_HISTORY_MAX))); } catch (e) { /* 保存できないブラウザでは、履歴を残さない */ }
   renderSupHistory();
 }
-// ---- サポートジェムの右クリックのメニュー(2026-12-09 ユーザー「サポートジェムを右クリックした時にpoe2dbのそのアイテムに飛ぶメニューを追加して欲しい」) ----
+// ---- サポートジェムの右クリックのメニュー(2026-12-09) ----
 const dbUrl = s => DB_SITES[state.game].url + encodeURIComponent(s.en.replace(/'/g, "").replace(/ /g, "_"));
 function showCtx(e, s) {
   if (!s || !DB_SITES[state.game]) return;
